@@ -25,6 +25,8 @@ LEFT  /  h                 -> Previous tab
 RIGHT  /  l                -> Next tab
 TAB  /  SHIFT + TAB        -> Cycle tabs
 PAGE UP  /  PAGE DOWN      -> Ten rows at a time
+F2                         -> Open details for the selected row when available.
+                              Arrow keys and Page Up / Down scroll. Esc goes back
 -- Find ---------------------------
 /                          -> Search. On Apps and Services it filters what
                               is already listed; on Selection and Options it
@@ -53,7 +55,8 @@ SHIFT + RETURN             -> Add a search result from the OTHER channel.
                               It brings its own closure -- the two channels
                               share no store paths, even at the same version.
                               Press it twice: once to see what it will do,
-                              once to do it
+                              once to do it. Another key, a different row,
+                              or five seconds cancels
 a                          -> Apply the queued changes and rebuild. Press
                               it twice: it rebuilds the whole system, so the
                               first press only says so. Any other key, or
@@ -87,7 +90,8 @@ RETURN                     -> Open the row's file in your editor, or show what
                               changed when it has no file of its own. Any key
                               puts that view away
 ESCAPE                     -> Stop a check that is running, then as usual
--- While applying -----------------
+-- Build log ----------------------
+F3                         -> View the running or last in-panel build log
 j / k, PAGE UP / PAGE DOWN -> Scroll the build log. Scrolling back stops it
                               following the build; END follows again
 ESCAPE                     -> Stop watching the log. The build keeps going:

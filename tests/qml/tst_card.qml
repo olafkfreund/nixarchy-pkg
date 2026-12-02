@@ -63,6 +63,12 @@ TestCase {
     property bool inspecting: false
     property bool flakeTab: tab === 5
     property string query: ""
+    property bool searching: query.trim().length > 0
+    property bool searchLoading: false
+    property string searchError: ""
+    property bool messageUrgent: false
+    property var homeIssue: null
+    property string buildStatus: ""
     property bool checkRunning: false
     property string message: ""
     property int queued: 0
@@ -508,6 +514,44 @@ TestCase {
     fakeModel.queueCount = ""
     compare(sel.text, "Selection 5")
     compare(q.text, "Queue")
+  }
+
+  function test_header_reveals_the_active_tab_when_narrow() {
+    win.width = 380
+    var h = byName(card, "header")
+    tryVerify(function () { return h.contentWidth > h.width })
+    fakeModel.tab = 6
+    tryCompare(h, "contentX", h.contentWidth - h.width)
+    fakeModel.tab = 0
+    tryCompare(h, "contentX", 0)
+  }
+
+  function test_context_status_and_message_colors() {
+    fakeModel.tab = 2
+    fakeModel.query = "ripgrep"
+    tryCompare(byName(card, "contextHint"), "text", "Enter Queue for system")
+    verify(byName(card, "scopeStatus").text.includes("Home Manager part is missing"))
+    fakeModel.userScope = { available: true, note: "First apply claims home.nix" }
+    verify(byName(card, "contextHint").text.includes("Ctrl+Enter Queue for user"))
+    compare(byName(card, "scopeStatus").text, "First apply claims home.nix")
+    fakeModel.tab = 6
+    fakeModel.queueTab = true
+    verify(byName(card, "contextHint").text.includes("C Check"))
+    fakeModel.homeIssue = { status: "unknown", reason: "No answer" }
+    compare(byName(card, "queueStatus").text, "Queue incomplete")
+    fakeModel.homeIssue = { status: "blocked", reason: "Owned by someone else" }
+    compare(byName(card, "queueStatus").text, "Apply blocked")
+    fakeModel.message = "Confirm action"
+    var label = byName(card, "messageText")
+    compare(label.color, card.fg)
+    fakeModel.messageUrgent = true
+    compare(label.color, Commons.Color.urgent)
+    fakeModel.messageUrgent = false
+    fakeModel.message = ""
+    fakeModel.homeIssue = null
+    fakeModel.queueTab = false
+    fakeModel.query = ""
+    fakeModel.userScope = { available: false, reason: "Home Manager part is missing" }
   }
 
   function test_header_fits() {

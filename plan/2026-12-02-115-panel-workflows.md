@@ -201,4 +201,7 @@ when reverting the code.
 
 ## Deviations
 
-None.
+- Steps 2 and 5 give Apply a separate 15-second queue-read timeout. The
+  five-second confirmation window is unchanged. A single five-second timer
+  could expire while the adapter still waited for its ten-second Home
+  Manager probe, before it could report that the queue was incomplete.

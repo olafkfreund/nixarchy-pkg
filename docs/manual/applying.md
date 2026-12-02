@@ -17,7 +17,8 @@ a again to rebuild: 2 changes -- any other key cancels
 ```
 
 If any destination file in the flake was edited directly, the prompt says so
-too (`-- 1 edited in the flake`). Any other key, or five seconds, cancels.
+too (`-- 1 edited in the flake`). An unrelated key cancels. Once the
+confirmation appears, it expires after five seconds.
 Pressing `a` again while the read is still running says `still reading the
 queue`; if a write is open when the read returns, it disarms with `a write is
 in progress -- try again in a moment`; if the queue changed while armed, it
@@ -47,6 +48,13 @@ That is the route for two situations:
 On a machine with no polkit agent, use `SHIFT+A` instead of `a`. Once an
 apply is running, `SHIFT+A` is refused until it ends.
 
+Both panel apply routes require a readable Home Manager plan when it affects
+your queue. **Apply blocked** means nixarchy reported a refusal. **Queue
+incomplete** means the panel cannot determine what would apply. Read the
+reason on the Queue tab and press `r` to recheck after resolving it. If
+your nixarchy version cannot report a plan, update nixarchy or run
+`nixarchy-apply` directly in a terminal to see its own prompts and result.
+
 ## The Queue tab
 
 The **Queue** tab lists everything `nixarchy-apply` will copy, not only
@@ -55,7 +63,7 @@ marked catalogue lines. Each row is one of six kinds:
 | Row | What it means |
 | --- | --- |
 | `check` | The running check (`checking… (about a minute) -- ESC cancels`) or its verdict |
-| `conflict` | A destination file in the flake was edited directly: `<file> was edited in the flake -- apply will keep a copy and overwrite it` for a selection part, or `<file> was edited in the flake -- apply will stop` for a draft |
+| `conflict` | A destination file in the flake was edited directly: `<file> was edited in the flake -- apply will keep a copy and overwrite it` for a selection part, or `<file> was edited in the flake -- apply will stop` for a draft. Home Manager conflicts show the reason apply is blocked or the queue is incomplete. |
 | `writing` | `a write is in progress or was interrupted -- the queue may be out of date` |
 | `change` | A marked line that changed: `<name> on`, `off`, `added`, `removed`, or `changed` (`(<file>.nix:<line>)`, or `(<file>.nix)` for removals) |
 | `file` | A file change not already explained by marked rows: `<file>: N lines changed`, `<file>: new`, `<file>: no longer imported`, or `<file>: whitespace or comments changed` |
@@ -69,6 +77,7 @@ The keys on the Queue tab are:
 | `SHIFT+C` | Check, and if it evaluates, run a dry-run build |
 | `r` | Read the queue again |
 | `RETURN` | Open the live file in your editor, or show the row's diff hunk, line or error |
+| `F2` | Read the selected row's available details |
 | `ESC` | Close the detail view, or cancel a running check |
 
 ## Checking before you apply
@@ -120,7 +129,10 @@ drafts: …` when you have any).
 
 ## `ESCAPE` while it is building
 
-Stops watching the log. **It does not stop the build.**
+Escape detaches from the log while the build continues. Press `F3` or
+click **View log** to return, including after closing and reopening the
+panel. The last in-panel result stays available until another in-panel
+build starts. Terminal builds show their results in the terminal.
 
 This is worth being precise about, because the two were once conflated here
 and the result was a bug. The build keeps going: it is elevating,

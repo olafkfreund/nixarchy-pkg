@@ -32,15 +32,16 @@ TestCase {
     m._check.running = false; m._reader.running = false
     m._pending.running = false; m._inspector.running = false
     m.busy = false; m.applying = false; m.checkRunning = false
-    m.applyLog = []; m.logDetached = false
+    m.applyLog = []; m.applyOutcome = ""; m.logDetached = false
+    m._searchAgain = false; m._searchAbsorbed = true
+    m._searcher.running = false; m._searcher.command = []
     m.armingState = ""; m.armedKind = ""; m.armedApply = ""
     m.detailText = ""; m.message = ""; m.inspected = null
     m.pendingDeclare = null; m.checkResult = null
     if (m.naming) m.cancelNaming()
     m.setQuery(""); m.setTab(0); m.cursor = 0
   }
-  function fresh() {
-    resetModel()
+  function openView() {
     if (menu) { panel.contentItem.parent = null; menu.destroy() }
     menu = menuC.createObject(this)
     pkg = null; panel = null
@@ -56,12 +57,17 @@ TestCase {
     form = walk(keys, function (o) { return o.begin !== undefined && o.finish !== undefined })[0]
     menu.open("{}")
     wait(30)
+  }
+  function fresh() {
+    resetModel()
+    openView()
     pkg._reader.deliver(JSON.stringify({ok:true, apps:[{id:"a",label:"A",kind:"app",enabled:false},{id:"b",label:"B",kind:"app",enabled:false},{id:"c",label:"C",kind:"app",enabled:false}],services:[],packages:[],options:[],drafts:[]}))
   }
   function cleanup() {
     if (menu) { panel.contentItem.parent = null; menu.destroy() }
     menu = null; pkg = null; panel = null; keys = null; search = null; form = null
     resetModel()
+    width = 800
   }
   function plainFlick() { return walk(keys, function (o) { return String(o).indexOf("QQuickFlickable") === 0 && o.visible && o.parent === keys })[0] }
   function longText() { var a = []; for (var i = 0; i < 120; i++) a.push("line " + i); return a.join("\n") }
@@ -322,4 +328,102 @@ TestCase {
     compare(pkg._writer.running, true)
     compare(pkg._writer.command.slice(1), ["toggle", "app", "a"])
   }
+  function test_search_does_not_queue_a_previous_result() {
+    fresh()
+    pkg.setTab(2)
+    search.text = "git"
+    pkg.runSearch()
+    pkg._searcher.deliver(JSON.stringify({ok:true,query:"git",rows:[{name:"git"}]}))
+    search.text = "ripgrep"
+    search.forceActiveFocus()
+    keyClick(Qt.Key_Return)
+    keyClick(Qt.Key_Return, Qt.ControlModifier)
+    keyClick(Qt.Key_Return, Qt.ShiftModifier)
+    verify(!pkg._writer.running)
+    var hint = findChild(keys, "emptyHint")
+    verify(hint.text.startsWith("Searching"))
+    pkg.runSearch()
+    pkg._searcher.deliver(JSON.stringify({ok:false,error:"Index unavailable"}))
+    compare(hint.text, "Index unavailable")
+    pkg.runSearch()
+    pkg._searcher.deliver(JSON.stringify({ok:true,query:"ripgrep",rows:[]}))
+    verify(hint.text.startsWith("nothing matches"))
+  }
+
+  function test_channel_confirmation_rejects_repeat_and_unrelated_keys() {
+    fresh()
+    pkg.setTab(2)
+    pkg.state = { channel: "stable" }
+    search.text = "git"
+    pkg.results = [{ name: "git" }, { name: "gitui" }]
+    keyClick(Qt.Key_Return, Qt.ShiftModifier)
+    compare(pkg.armedChannel, "git")
+    keys.handleKey({key: Qt.Key_Return, modifiers: Qt.ShiftModifier, isAutoRepeat: true})
+    compare(pkg.armedChannel, "git")
+    verify(!pkg._writer.running)
+    keyClick(Qt.Key_X)
+    compare(pkg.armedChannel, "")
+    keyClick(Qt.Key_Return, Qt.ShiftModifier)
+    verify(!pkg._writer.running)
+    var list = walk(keys, function(o) { return String(o).indexOf("QQuickListView") === 0 })[0]
+    var other = list.itemAtIndex(1)
+    verify(other !== null)
+    mouseClick(other, 10, 10)
+    compare(pkg.armedChannel, "")
+    compare(pkg._writer.command.slice(-1)[0], "gitui")
+    verify(!pkg._writer.command.includes("--unstable"))
+  }
+
+  function test_build_log_can_be_reopened_by_key_and_pointer() {
+    fresh()
+    pkg.apply()
+    verify(pkg.showingLog)
+    keyClick(Qt.Key_Escape)
+    menu.close()
+    panel.contentItem.parent = null
+    menu.destroy()
+    menu = null
+    wait(0)
+    openView()
+    var action = findChild(keys, "viewLogAction")
+    verify(action.visible)
+    verify(action.text.startsWith("Build running"))
+    keyClick(Qt.Key_Slash)
+    keyClick(Qt.Key_F3)
+    verify(pkg.showingLog)
+    verify(!search.activeFocus)
+    keyClick(Qt.Key_Escape)
+    pkg._apply.stdout.feed('{"nixarchyPkgApply":{"ok":false,"message":"build error"}}')
+    verify(action.text.startsWith("Last in-panel build failed"))
+    mouseClick(action)
+    verify(pkg.showingLog)
+    verify(pkg.applyLog.slice(-1)[0].includes("build error"))
+    verify(keys.activeFocus)
+  }
+
+  function test_narrow_menu_tabs_and_keyboard_details() {
+    width = 720
+    fresh()
+    pkg.state = {apps: [{id:"a",label:"A",note:longText()}], packages: Array.from({ length: 100 }, (_, i) => ({ attr: "pkg" + i }))}
+    pkg.queued = 120
+    var header = findChild(keys, "header")
+    for (var i = 0; i < 6; i++) keyClick(Qt.Key_Tab)
+    compare(pkg.tab, 6)
+    wait(0)
+    verify(header.contentX + header.width >= header.contentWidth - 1)
+    verify(keys.activeFocus)
+    pkg.setTab(0)
+    var preview = findChild(keys, "preview")
+    verify(!preview.visible)
+    keyClick(Qt.Key_F2)
+    var detail = plainFlick()
+    verify(detail && detail.contentHeight > detail.height)
+    keyClick(Qt.Key_PageDown)
+    verify(detail.contentY > 0)
+    keyClick(Qt.Key_Escape)
+    mouseClick(findChild(keys, "detailsAction"))
+    verify(pkg.detailText.includes("line 119"))
+    verify(keys.activeFocus)
+  }
+
 }

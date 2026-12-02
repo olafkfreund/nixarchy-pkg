@@ -122,6 +122,20 @@ Item {
   // same way. Skipped after close(), so a late result is kept.
   Component.onDestruction: if (root.opened) { pkg.disarm(); pkg.message = "" }
 
+  function showDetails() {
+    if (!card.detailText) return
+    pkg.disarm()
+    detailView.contentY = 0
+    pkg.detailText = card.detailText
+    root.focusList()
+  }
+
+  function showLog() {
+    if (!pkg.attachToLog()) return
+    pkg.disarm()
+    root.focusList()
+  }
+
   function toggle() {
     if (root.opened) root.close()
     else root.open("{}")
@@ -176,7 +190,8 @@ Item {
 
     BorderSurface {
       id: surface
-      width: Math.min(root.cardWidth, Math.round(panel.width * 0.72))
+      width: Math.min(root.cardWidth, Math.max(0, panel.width - Style.gapsOut * 2),
+                      Math.max(Style.space(760), Math.round(panel.width * 0.72)))
       // A share of the screen rather than a measurement of the contents:
       // the list fills the card and the card cannot ask the list how tall
       // it would like to be without the two chasing each other.
@@ -201,7 +216,9 @@ Item {
         anchors.leftMargin: surface.contentLeftInset
         focus: true
 
-        Keys.onPressed: function (event) {
+        Keys.onPressed: function (event) { keys.handleKey(event) }
+
+        function handleKey(event) {
           if (form.open) return            // the form owns the keyboard
           if (root.keysOpen) {
             // The scroll keys read the sheet; anything else puts it away.
@@ -231,13 +248,16 @@ Item {
             return
           }
 
-          // An armed apply is cancelled by any other key -- but not by a
-          // bare modifier: SHIFT goes down before the A of a second SHIFT+A.
+          // Bare modifiers are also part of a valid confirmation key.
+          const modifier = event.key === Qt.Key_Shift || event.key === Qt.Key_Control
+            || event.key === Qt.Key_Alt || event.key === Qt.Key_Meta
+            || event.key === Qt.Key_Super_L || event.key === Qt.Key_Super_R
+          const channelKey = (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
+            && (event.modifiers === Qt.ShiftModifier || event.modifiers === (Qt.ShiftModifier | Qt.KeypadModifier))
+          if (pkg.armedChannel !== "" && !modifier && !channelKey)
+            pkg.disarmChannel()
           if ((pkg.armedApply !== "" || pkg.armingState === "reading")
-              && event.key !== Qt.Key_A
-              && event.key !== Qt.Key_Shift && event.key !== Qt.Key_Control
-              && event.key !== Qt.Key_Alt && event.key !== Qt.Key_Meta
-              && event.key !== Qt.Key_Super_L && event.key !== Qt.Key_Super_R)
+              && event.key !== Qt.Key_A && !modifier)
             pkg.disarm()
           if (pkg.keyCancelsFlakeArm(event.key))
             pkg.disarm()
@@ -257,6 +277,12 @@ Item {
           }
 
           switch (event.key) {
+            case Qt.Key_F2:
+              if (!event.isAutoRepeat) root.showDetails()
+              event.accepted = true; return
+            case Qt.Key_F3:
+              if (!event.isAutoRepeat) root.showLog()
+              event.accepted = true; return
             case Qt.Key_Escape:
               // One step back per press: a running check, the inspection,
               // then the field, then the menu. Clearing all at once loses a
@@ -295,7 +321,8 @@ Item {
               // letters further down are gated on the search field NOT
               // having the keyboard, and this key is needed while it does.
               if (event.modifiers & Qt.ShiftModifier) {
-                pkg.addFromOtherChannel(); event.accepted = true; return
+                if (channelKey && !event.isAutoRepeat) pkg.addFromOtherChannel()
+                event.accepted = true; return
               }
               // Tested first among the plain-RETURN cases, because on Flakes
               // the field holds a flakeref rather than a query: RETURN asks
@@ -402,6 +429,7 @@ Item {
 
         TextField {
           id: search
+          enabled: !form.open && !pkg.showingLog && !root.keysOpen && pkg.detailText === ""
           anchors { top: parent.top; left: parent.left; right: parent.right }
           placeholderText: pkg.naming ? "input name"
                          : pkg.flakeTab ? "github:owner/repo\u2026"
@@ -411,6 +439,8 @@ Item {
           onTextChanged: pkg.setQuery(text)
           Keys.onPressed: function (event) {
             switch (event.key) {
+              case Qt.Key_F2:
+              case Qt.Key_F3:
               case Qt.Key_Down:
               case Qt.Key_Up:
               case Qt.Key_Tab:
@@ -450,6 +480,8 @@ Item {
           model: pkg
           maxHeight: surface.height - surface.padding * 2 - search.height
           onRequestActivate: root.activateRow()
+          onRequestDetails: root.showDetails()
+          onRequestLog: root.showLog()
         }
 
         // ---- the build log ----------------------------------------------

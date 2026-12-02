@@ -21,6 +21,8 @@ TestCase {
     m._reindexAnswered = false
     m._reindexer.running = false
     m.applying = false
+    m.applyLog = []
+    m.applyOutcome = ""
     m.message = ""
     m.index = null
     m.indexStale = false
@@ -331,6 +333,81 @@ TestCase {
   // #43: search and state shared one Process, and assigning .command while
   // it was already running is a no-op -- so a reindex or an apply finishing
   // during a search silently dropped its state read.
+  function searchReply(query, name) {
+    return JSON.stringify({ ok: true, query: query, rows: name ? [{ name: name }] : [] })
+  }
+
+  function test_search_new_query_has_no_actionable_rows() {
+    m.setTab(2)
+    m.setQuery("git")
+    m.runSearch()
+    m._searcher.deliver(searchReply("git", "git"))
+    m.setQuery("ripgrep")
+    verify(m.searchLoading)
+    compare(m.rowAt(0), null)
+    m.activate()
+    verify(!m._writer.running)
+    m.runSearch()
+    m._searcher.deliver(searchReply("ripgrep", "ripgrep"))
+    compare(m.rowAt(0).name, "ripgrep")
+  }
+
+  function test_search_discards_stale_replies_across_tabs_and_query_reuse() {
+    m.setTab(3)
+    m.setQuery("git")
+    m.runSearch()
+    m.setTab(2)
+    m.setQuery("git")
+    m.runSearch()
+    m._searcher.deliver(searchReply("git", "programs.git.enable"))
+    compare(m.rowAt(0), null)
+    compare(m._searcher.command[3], "pkg")
+    m.setQuery("")
+    m.setQuery("git")
+    m.runSearch()
+    m._searcher.deliver(JSON.stringify({ ok: false, error: "stale", userScope: { available: true } }))
+    compare(m.searchError, "")
+    compare(m.userScope.available, false)
+    m._searcher.deliver(searchReply("git", "git"))
+    compare(m.rowAt(0).name, "git")
+  }
+
+  function test_search_exit_and_stdout_in_both_orders() {
+    m.setTab(2)
+    m.setQuery(" git ")
+    m.runSearch()
+    compare(m._searcher.command.slice(-1)[0], "git")
+    m._searcher.deliver(searchReply("git", "git"))
+    m._searcher.finish(0)
+    wait(0)
+    compare(m.rowAt(0).name, "git")
+    m.runSearch()
+    compare(m.rowAt(0).name, "git", "same-question refresh keeps rows")
+    m._searcher.finish(0)
+    m._searcher.stdout.feed(searchReply("git", null))
+    wait(0)
+    compare(m.rowAt(0), null)
+    compare(m.searchError, "")
+    compare(m.searchLoading, false)
+  }
+
+  function test_search_exit_without_output_releases_a_waiting_query() {
+    m.setTab(2)
+    m.setQuery("git")
+    m.runSearch()
+    m._searcher.finish(1)
+    tryCompare(m, "searchLoading", false)
+    verify(m.searchError.length > 0)
+    m.setQuery("gitui")
+    m.runSearch()
+    m.setQuery("ripgrep")
+    m.runSearch()
+    m._searcher.finish(1)
+    tryVerify(function () { return m._searcher.running })
+    m._searcher.deliver(searchReply("ripgrep", "ripgrep"))
+    compare(m.rowAt(0).name, "ripgrep")
+  }
+
   function test_search_and_state_are_separate_processes() {
     verify(m._reader !== m._searcher, "they must not be the same object")
     m.refresh()
@@ -383,6 +460,47 @@ TestCase {
   function test_zero_total_stays_zero() {
     m._pending.deliver(pend({ total: 0 }))
     compare(m.queued, 0)
+  }
+
+  function test_home_issue_prevents_both_apply_routes_data() {
+    return [
+      { tag: "panel refusal", kind: "here", status: "blocked", reason: "home.nix is owned by alice" },
+      { tag: "terminal refusal", kind: "terminal", status: "blocked", reason: "home.nix is owned by alice" },
+      { tag: "panel unknown", kind: "here", status: "unknown", reason: "no usable answer" },
+      { tag: "terminal blind", kind: "terminal", status: "unknown", reason: "this nixarchy cannot say who owns home.nix" }
+    ]
+  }
+
+  function test_home_issue_prevents_both_apply_routes(data) {
+    var issue = { status: data.status, reason: data.reason }
+    m.setTab(6)
+    verify(!m.armApply(data.kind))
+    m._pending.deliver(pend({ homeIssue: issue, changes: [{ marker: "pkg:git", change: "added", file: "apps" }] }))
+    compare(m.queued, 1)
+    compare(m.queueRows()[0].detail, issue.reason)
+    verify(m.queueRows()[1].text.startsWith("git"))
+    compare(m.armingState, "")
+    compare(m.message, issue.reason)
+    verify(m.messageUrgent)
+    verify(!m.armApply(data.kind))
+    m._pending.deliver(pend({ homeIssue: null }))
+    compare(m.armingState, "armed")
+    m.refreshPending()
+    m._pending.deliver(pend({ homeIssue: issue }))
+    compare(m.armingState, "")
+    compare(m.message, issue.reason)
+  }
+
+  function test_slow_queue_read_has_its_own_timeout() {
+    verify(!m.armApply("here"))
+    compare(m._applyArmTimer.interval, 15000)
+    m._pending.deliver(pend({ homeIssue: { status: "blocked", reason: "" } }))
+    compare(m.armingState, "")
+    verify(m.message.includes("Home Manager"))
+    verify(!m.armApply("here"))
+    m._pending.deliver(pend({}))
+    compare(m.armingState, "armed")
+    compare(m._applyArmTimer.interval, 5000)
   }
 
   function test_arming_reads_afresh_then_confirms() {
@@ -744,6 +862,17 @@ TestCase {
     compare(m.optionsError, "no flake at /etc/nixos")
   }
 
+  function test_apply_can_reattach_after_exiting_without_a_result() {
+    m.apply()
+    m.detachFromLog()
+    m._apply.finish(1)
+    tryCompare(m, "applying", false)
+    compare(m.applyOutcome, "unknown")
+    verify(m.buildStatus.includes("ended without a result"))
+    verify(m.attachToLog())
+    verify(m.showingLog)
+  }
+
   function test_successful_apply_refreshes_options() {
     m._apply.stdout.feed('{"nixarchyPkgApply":{"ok":false,"message":"nope"}}')
     compare(m._optionsRefresh.running, false, "not after a failed apply")
@@ -925,6 +1054,24 @@ TestCase {
     compare(m.armFlake("remove"), false)
     compare(m.armedFlake, "")
     compare(m.message, "another change is still running -- try again")
+  }
+
+  function test_channel_arm_expires_and_follows_the_selected_row() {
+    m.setTab(2)
+    m.state = { channel: "stable" }
+    m.setQuery("git")
+    m.runSearch()
+    m._searcher.deliver(searchReply("git", "git"))
+    m._channelArmTimer.interval = 10
+    m.addFromOtherChannel()
+    compare(m.armedChannel, "git")
+    tryCompare(m, "armedChannel", "")
+    m._channelArmTimer.interval = 5000
+    m.addFromOtherChannel()
+    m.runSearch()
+    m._searcher.deliver(searchReply("git", "gitui"))
+    compare(m.armedChannel, "")
+    verify(!m._writer.running)
   }
 
   function test_addFromOtherChannel_refuses_when_channel_unknown() {

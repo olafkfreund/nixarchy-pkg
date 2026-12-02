@@ -38,7 +38,8 @@ Singleton {
   // The number a tab label carries, or "" for none. Same rule as the bar badge.
   function tabCount(i) {
     if (i === 2) return state && state.packages ? String(state.packages.length) : ""
-    if (i === 6) return queued > 0 ? String(queued)
+    if (i === 6) return homeIssue ? (homeIssue.status === "blocked" ? "!" : "?")
+                      : queued > 0 ? String(queued)
                       : (queued === -1 && queueError ? "?" : "")
     return ""
   }
@@ -51,6 +52,8 @@ Singleton {
   // that typing a query never disturbs what is known about the selection.
   property var results: []
   property string query: ""
+  property bool searchLoading: false
+  property string searchError: ""
 
   // The Flakes tab. `inspected` is what `flake show` last answered about
   // a flakeref, kept apart from `state` the way `results` is kept apart
@@ -67,6 +70,9 @@ Singleton {
   property int queued: -1
   property var pendingData: null
   property string queueError: ""
+  readonly property var homeIssue: !queueError && pendingData ? (pendingData.homeIssue || null) : null
+  readonly property string homeIssueReason: homeIssue
+    ? String(homeIssue.reason || "could not establish what Home Manager will apply") : ""
   property var checkResult: null
   property bool checkRunning: false
   property string detailText: ""
@@ -86,6 +92,9 @@ Singleton {
   property bool _optionsAbsorbed: true
   property bool _searchAgain: false
   property bool _searchAbsorbed: true
+  property int _searchGeneration: 0
+  property int _searchRunGeneration: 0
+  property int _searchRequest: 0
   // False from a pending run's start until its answer is absorbed, so a
   // rerun never starts before the answer it follows (exit and stdout come
   // in either order).
@@ -119,6 +128,13 @@ Singleton {
   property bool reindexing: false
   property bool _reindexAnswered: false
   property string message: ""
+  property bool messageUrgent: false
+  onMessageChanged: messageUrgent = false
+
+  function reportError(text) {
+    message = text
+    messageUrgent = true
+  }
 
   // The package a SHIFT+RETURN has been pressed once for. Arming is
   // deliberately a property of a NAME, not of the cursor: the danger is
@@ -127,11 +143,21 @@ Singleton {
   // disarm() is called from everything that moves the list, and the
   // comparison is the belt to its braces.
   property string armedChannel: ""
+  property Timer _channelArmTimer: Timer {
+    interval: 5000
+    onTriggered: root.disarmChannel()
+  }
+  onCursorChanged: disarmChannel()
 
   // The log of a running apply, as lines. Plain text throughout: this is a
   // build log and whatever it contains is external.
   property var applyLog: []
   property bool applying: false
+  property string applyOutcome: ""
+  readonly property string buildStatus: applying ? "Build running"
+    : applyOutcome === "ok" ? "Last in-panel build applied"
+    : applyOutcome === "failed" ? "Last in-panel build failed"
+    : applyOutcome === "unknown" ? "Last in-panel build ended without a result" : ""
   // Whether the card is showing the log, which is not the same question as
   // whether a build is running. Detaching stops watching; it does not stop
   // the build, and the two were conflated -- ESC cleared the lines and left
@@ -270,6 +296,9 @@ Singleton {
     }
     var pd = pendingData
     if (!pd) return out
+    if (homeIssue)
+      out.push({ kind: "conflict", path: null, detail: homeIssueReason,
+                 text: (homeIssue.status === "blocked" ? "Apply blocked: " : "Queue incomplete: ") + homeIssueReason })
     var files = pd.files || []
     var i
     for (i = 0; i < files.length; i++) {
@@ -358,8 +387,15 @@ Singleton {
   // second press.
   property string armedFlake: ""
 
+  function disarmChannel() {
+    if (armedChannel === "") return
+    armedChannel = ""
+    _channelArmTimer.stop()
+    message = ""
+  }
+
   function disarm() {
-    if (armedChannel !== "") { armedChannel = ""; message = "" }
+    disarmChannel()
     if (armedFlake !== "") { armedFlake = ""; message = "" }
     if (armingState !== "" || armedKind !== "" || armedApply !== "") {
       armingState = ""; armedKind = ""; armedPins = ({}); armedFingerprint = ""
@@ -374,8 +410,13 @@ Singleton {
   // armedKind only while armed, which is what Menu.qml's cancel reads.
   property string armedApply: ""
   property Timer _applyArmTimer: Timer {
-    interval: 5000
-    onTriggered: root.disarm()
+    // The adapter allows ten seconds for the Home Manager probe alone.
+    interval: root.armingState === "reading" ? 15000 : 5000
+    onTriggered: {
+      const reading = root.armingState === "reading"
+      root.disarm()
+      if (reading) root.reportError("reading the queue timed out; press r on the Queue tab to retry")
+    }
   }
 
   // True when this press is the confirming one. armedPins stay set for
@@ -415,7 +456,10 @@ Singleton {
     // ref from the tab the user had already left (#43).
     if (naming) { cancelNaming(); namingAbandoned() }
     namingNonFlake = false
-    if (next !== tab) { query = ""; results = [] }
+    if (next !== tab) {
+      query = ""
+      invalidateSearch()
+    }
     pendingDeclare = null
     tab = next
     cursor = 0
@@ -444,11 +488,13 @@ Singleton {
   // this file has its own Process for exactly this reason.
   property Process _searcher: Process {
     stdout: StdioCollector {
-      onStreamFinished: {
-        root._absorb(text, false)
-        root._searchAbsorbed = true
-        root._searchRerun()
-      }
+      onStreamFinished: root._settleSearch(text)
+    }
+    onExited: function (code, status) {
+      var request = root._searchRequest
+      Qt.callLater(function () {
+        if (request === root._searchRequest) root._settleSearch("")
+      })
     }
     onRunningChanged: root._searchRerun()
   }
@@ -609,10 +655,12 @@ Singleton {
       pendingDeclare = null
     if (data.ok === false && data.error) {
       root._absorbOptions(data.options, true)
-      root.message = String(data.error)
+      root.reportError(String(data.error))
       return
     }
     if (data.rows !== undefined) {
+      if (root.armedChannel !== "" && (!data.rows[0] || data.rows[0].name !== root.armedChannel))
+        root.disarmChannel()
       root.results = data.rows
       root._absorbOptions(data.options)
       root.cursor = 0
@@ -666,6 +714,7 @@ Singleton {
   // Invalidation and arming hang off this answer, not off refreshed():
   // _absorb emits refreshed() before the pending read has returned.
   function _absorbPending(text) {
+    const previousHomeIssueReason = homeIssueReason
     _pendingAbsorbed = true
     var data
     try { data = JSON.parse(text) } catch (e) { data = null }
@@ -680,9 +729,13 @@ Singleton {
       queueError = data.error || "could not read the queue"
     }
 
-    if (armingState === "armed" && (data.ok !== true || data.writing === true)) {
+    if (previousHomeIssueReason && !homeIssue && messageUrgent && message === previousHomeIssueReason)
+      message = ""
+    var refusal = queueError || homeIssueReason
+      || (data.writing === true ? "a write is in progress -- try again in a moment" : "")
+    if (armingState === "armed" && refusal) {
       disarm()
-      message = data.ok !== true ? queueError : "a write is in progress -- try again in a moment"
+      reportError(refusal)
     }
 
     if (checkResult && checkResult.fingerprint && data.fingerprint
@@ -690,12 +743,9 @@ Singleton {
       checkResult = null
 
     if (armingState === "reading" && _pendingRun >= _armWant) {
-      if (data.ok !== true) {
+      if (refusal) {
         disarm()
-        message = queueError
-      } else if (data.writing === true) {
-        disarm()
-        message = "a write is in progress -- try again in a moment"
+        reportError(refusal)
       } else {
         var cr = checkResult
         armedPins = (cr && cr.verdict === "evaluates" && cr.fingerprint === data.fingerprint)
@@ -817,20 +867,59 @@ Singleton {
     // act on what the field held before (#29).
     if (flakeTab && inspected !== null && (inspected.declaredAs ? q !== "" : q !== String(inspected.ref)))
       invalidateInspection()
+    var changed = query.trim() !== q.trim()
     query = q
     cursor = 0
-    if (indexTab) _debounce.restart()
+    if (indexTab && changed) {
+      invalidateSearch()
+      if (searching) {
+        searchLoading = true
+        _debounce.restart()
+      }
+    }
+  }
+
+  function invalidateSearch() {
+    _searchGeneration++
+    _searchAgain = false
+    _debounce.stop()
+    results = []
+    searchLoading = false
+    searchError = ""
   }
 
   function runSearch() {
-    if (!indexTab || !searching) { results = []; return }
+    if (!indexTab || !searching) return
     if (_searcher.running || !_searchAbsorbed) { _searchAgain = true; return }
+    _debounce.stop()
     _searchAbsorbed = false
+    _searchRunGeneration = _searchGeneration
+    _searchRequest++
+    searchLoading = results.length === 0
+    searchError = ""
     // `--` last, so a query starting with a dash is a query (#30).
     _searcher.command = [script, "search",
                          "--kind", tab === 2 ? "pkg" : "opt",
-                         "--limit", "60", "--", query]
+                         "--limit", "60", "--", query.trim()]
     _searcher.running = true
+  }
+
+  function _settleSearch(text) {
+    if (_searchAbsorbed) return
+    _searchAbsorbed = true
+    if (_searchRunGeneration === _searchGeneration) {
+      var data = null
+      try { data = JSON.parse(text) } catch (e) {}
+      searchLoading = false
+      if (data && data.ok === true && Array.isArray(data.rows) && data.query === query.trim()) {
+        _absorb(text, false)
+      } else {
+        disarmChannel()
+        results = []
+        searchError = String(data && data.error || "could not read search results")
+      }
+    }
+    _searchRerun()
   }
 
   function _searchRerun() {
@@ -900,9 +989,10 @@ Singleton {
 
   function addInUserScope() {
     if (tab !== 2 || !searching) return
-    if (!userScope.available) { message = userScope.reason; return }
     var row = rowAt(cursor)
-    if (row) write(["pkg", "add", "--scope", "user", row.name])
+    if (!row) return
+    if (!userScope.available) { reportError(userScope.reason); return }
+    write(["pkg", "add", "--scope", "user", row.name])
   }
 
   // SHIFT+RETURN on a search row: the same add, from the other channel.
@@ -937,12 +1027,14 @@ Singleton {
     }
 
     if (armedChannel === row.name) {
-      armedChannel = ""
+      disarmChannel()
       write(["pkg", "add", "--scope", "system", "--" + other, row.name])
       return
     }
 
+    disarm()
     armedChannel = row.name
+    _channelArmTimer.restart()
     message = row.name + " from the " + other + " channel."
       + " It brings its own closure: the two channels share no store paths,"
       + " even at the same version. unfree, broken and insecure are not known for that"
@@ -1210,7 +1302,9 @@ Singleton {
         if (done !== null) {
           root._applyDone = true
           root.applying = false
-          root.message = String(done.message || "")
+          root.applyOutcome = done.ok ? "ok" : "failed"
+          if (done.ok) root.message = String(done.message || "")
+          else root.reportError(String(done.message || "the build failed"))
           // Into the log as well as the footer: the footer is hidden while
           // the log is up, so the result was never seen (#26).
           root._logLine(done.ok ? "\u2014 applied \u2014"
@@ -1231,6 +1325,7 @@ Singleton {
       Qt.callLater(function () {
         if (root._applyDone) return
         root.applying = false
+        root.applyOutcome = "unknown"
         root._logLine("\u2014 the apply ended without a result; see above \u2014")
       })
     }
@@ -1248,6 +1343,7 @@ Singleton {
     for (var p in armedPins) args.push("--pin", p + "=" + armedPins[p])
     disarm()
     _applyDone = false
+    applyOutcome = ""
     // Something on screen at once: evaluation can be silent for tens of
     // seconds before the first line of the build arrives.
     applyLog = ["starting rebuild\u2026  ESC stops watching; the build carries on"]
@@ -1293,6 +1389,12 @@ Singleton {
   // Detaching from the log leaves the build running: it is elevating,
   // downloading and switching a system, and killing it half way through is
   // never what someone reaching for ESC meant.
+  function attachToLog() {
+    if (!applying && applyLog.length === 0) return false
+    logDetached = false
+    return true
+  }
+
   function detachFromLog() {
     logDetached = true
   }
