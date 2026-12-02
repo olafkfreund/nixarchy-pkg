@@ -1990,6 +1990,21 @@ home_applies() {
   jq -e '.action == "claim" or .action == "copy"' "$1/home-plan.json" >/dev/null 2>&1
 }
 
+# home_issue DIR -- {status,reason} when the snapshot's plan blocks or hides home.nix, else null.
+# An unusable answer is unknown with a plan verb, or on a blind apply only when there is a local home.nix.
+home_issue() {
+  local expect_plan=false
+  home_mode
+  case "$HOME_MODE" in plan|blind) ;; *) printf null; return ;; esac
+  if [ "$HOME_MODE" = plan ] || [ -f "$1/home.nix" ]; then expect_plan=true; fi
+  jq -cs --argjson expect_plan "$expect_plan" '
+    if length != 1 or (.[0] | type != "object") then error("invalid plan snapshot") else .[0] end
+    | if has("error") then {status:"blocked", reason:.error}
+      elif .action == "refuse" then {status:"blocked", reason:.message}
+      elif has("unavailable") and $expect_plan then {status:"unknown", reason:.unavailable}
+      else null end' "$1/home-plan.json" 2>/dev/null
+}
+
 # pins_json DIR -- hashes or empty strings for each part in a snapshot.
 pins_json() {
   local p args=()
@@ -2184,14 +2199,15 @@ cmd_pending() {
          else null end)}
   ' "$READDIR/marked.jsonl" >"$READDIR/changes.jsonl"
 
-  local fingerprint pins drafts
+  local fingerprint pins drafts issue
+  issue=$(home_issue "$READDIR") || die "cannot read the Home Manager plan snapshot"
   fingerprint=$(fingerprint "$READDIR")
   pins=$(pins_json "$READDIR")
   drafts=$(find "$READDIR/packages" -maxdepth 1 -type f -name '*.nix' -printf 'packages/%f\n' | sort | jq -Rsc 'split("\n") | map(select(length > 0))')
   PENDING=false
   jq -n --slurpfile files "$READDIR/files.jsonl" --slurpfile changes "$READDIR/changes.jsonl" \
     --argjson never "$never" --argjson writing "$writing" --arg base "$base" \
-    --arg fingerprint "$fingerprint" --argjson pins "$pins" --argjson drafts "$drafts" \
+    --arg fingerprint "$fingerprint" --argjson pins "$pins" --argjson drafts "$drafts" --argjson homeIssue "$issue" \
     --arg apps "$([ ! -e "$CONFIG_DIR/apps.nix" ] || printf '%s' "$CONFIG_DIR/apps.nix")" \
     --arg services "$([ ! -e "$CONFIG_DIR/services.nix" ] || printf '%s' "$CONFIG_DIR/services.nix")" \
     --arg advanced "$([ ! -e "$CONFIG_DIR/advanced.nix" ] || printf '%s' "$CONFIG_DIR/advanced.nix")" \
@@ -2202,7 +2218,7 @@ cmd_pending() {
     {ok:true, neverApplied:$never, base:$base, writing:$writing,
      count:($changes|length), changes:$changes, files:$f,
      total:(($changes|length) + ($f | map(select(.explained|not)) | length)),
-     fingerprint:$fingerprint, pins:$pins,
+     fingerprint:$fingerprint, pins:$pins, homeIssue:$homeIssue,
      sources:({apps:$apps, services:$services, advanced:$advanced, flatsnap:$flatsnap, home:$home} |
        with_entries(.value |= if . == "" then null else . end)),
      unpinned:{drafts:$drafts, flake:true}}
@@ -2480,7 +2496,7 @@ cmd_check() {
   local flake=${NIXARCHY_FLAKE:-/etc/nixos} host base br copy cb root="" p f name imports rc=0 \
     verdict=unknown reason="" drvPath="" summary="" error="" at=null dry_run="" dry_error="" \
     dry_set=false check_error="" fingerprint="" pins='{}' unpinned='{"drafts":[],"flake":true}' \
-    blocked='[]' note="" dry_requested=false reads_rev=false tpl render_user plan
+    blocked='[]' note="" dry_requested=false reads_rev=false tpl render_user issue
   case "${1-}" in
     "") [ "$#" = 0 ] || die "check takes only --dry-run" ;;
     --dry-run) [ "$#" = 1 ] || die "check takes only --dry-run"; dry_requested=true ;;
@@ -2513,14 +2529,12 @@ cmd_check() {
   case "$HOME_MODE" in
     legacy) [ ! -f "$CHECKDIR/snap/home.nix" ] || render_user=$(id -un) ;;
     plan|blind)
-      plan=$(cat "$CHECKDIR/snap/home-plan.json")
-      if [ "$(jq -r 'has("error")' <<<"$plan")" = true ]; then
-        verdict=fails; error=$(jq -r .error <<<"$plan"); check_answer
-      elif [ "$(jq -r '.action == "refuse"' <<<"$plan")" = true ]; then
-        verdict=fails; error=$(jq -r .message <<<"$plan"); check_answer
-      elif [ "$(jq -r 'has("unavailable")' <<<"$plan")" = true ]; then
-        if [ "$HOME_MODE" = plan ] || [ -f "$CHECKDIR/snap/home.nix" ]; then reason=$(jq -r .unavailable <<<"$plan"); check_answer; fi
-      else render_user=$(jq -r '.renderUser // ""' <<<"$plan"); fi ;;
+      issue=$(home_issue "$CHECKDIR/snap") || die "cannot read the Home Manager plan snapshot"
+      case $(jq -r '.status // ""' <<<"$issue") in
+        blocked) verdict=fails; error=$(jq -r .reason <<<"$issue"); check_answer ;;
+        unknown) reason=$(jq -r .reason <<<"$issue"); check_answer ;;
+      esac
+      render_user=$(jq -r '.renderUser // ""' "$CHECKDIR/snap/home-plan.json") ;;
   esac
   if [ -n "$render_user" ] && { [ ! -f "$tpl" ] || [ ! -r "$tpl" ]; }; then
     reason=$NO_HOME_TEMPLATE

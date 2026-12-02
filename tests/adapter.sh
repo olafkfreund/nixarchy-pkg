@@ -3170,6 +3170,48 @@ for mode in legacy none; do
   check "$mode fingerprint is unchanged" jq -e --arg fp "$exp" '.fingerprint == $fp' <<<"$(own103 "$mode" pending)"
   rm -rf "$d"
 done
+
+echo "home issue in pending (#115)"
+sys115() { printf '{ pkgs, ... }: {\n  environment.systemPackages = with pkgs; [\n    git #@pkg git\n  ];\n}\n' >"$A103/cfg/nixarchy/apps.nix"; }
+rows115() { jq -c '{count, total, files:[.files[] | {file, status}], changes:[.changes[] | {file, marker, change}]}' <<<"$1"; }
+# issue115 LABEL STATUS TEXT PENDING CHECK -- pending names the issue, check maps it with the same reason.
+issue115() {
+  # shellcheck disable=SC2016 # jq's $s and $t are passed with --arg
+  check "$1 pending is $2" jq -e --arg s "$2" --arg t "$3" '.ok and .homeIssue.status == $s and (.homeIssue.reason | contains($t))' <<<"$4"
+  # shellcheck disable=SC2016 # jq's $r and $fp are passed with --arg
+  check "$1 check gives the same reason" jq -e --arg s "$2" --arg r "$(jq -r .homeIssue.reason <<<"$4")" --arg fp "$(jq -r .fingerprint <<<"$4")" '
+    .fingerprint == $fp and (if $s == "blocked" then .verdict == "fails" and .error == $r else .verdict == "unknown" and .reason == $r end)' <<<"$5"
+}
+scene103 alice seed; sys115
+keep115=$(own103 plan pending)
+check "keep has no home issue" jq -e '.homeIssue == null and .count == 1 and .total == 2 and (.files | all(.file != "home"))' <<<"$keep115"
+scene103 alice edited; sys115
+out=$(own103 plan pending)
+issue115 refusal blocked 'belongs to alice' "$out" "$(NIX_MODE=capture own103 plan check)"
+check "refusal keeps system rows and actual counts" test "$(rows115 "$out")" = "$(rows115 "$keep115")"
+hash=$(sha256sum <"$A103/cfg/nixarchy/home.nix"); hash=${hash%% *}
+# shellcheck disable=SC2016 # jq's $h is passed with --arg
+check "refusal keeps the home pin" jq -e --arg h "$hash" '.pins.home == $h' <<<"$out"
+scene103 alice seed
+printf 'home-manager.users."x".imports = [\n];\n' >>"$A103/fl/nixarchy-apps.nix"
+issue115 "owner error" blocked 'several home owners' "$(own103 plan pending)" "$(NIX_MODE=capture own103 plan check)"
+for kind in edited absent; do
+  scene103 alice "$kind"
+  issue115 "unusable with $kind home" unknown 'no usable answer' "$(NIXARCHY_FAKE_PLAN=exit2 own103 plan pending)" \
+    "$(NIXARCHY_FAKE_PLAN=exit2 NIX_MODE=capture own103 plan check)"
+done
+check "unusable pending makes one plan call" test "$(NIXARCHY_FAKE_PLAN=exit2 plancalls pending)" = 1
+scene103 "" edited
+issue115 "blind with home" unknown 'cannot say who owns' "$(own103 blind pending)" "$(NIX_MODE=capture own103 blind check)"
+scene103 "" absent
+check "blind without home has no issue" jq -e '.homeIssue == null' <<<"$(own103 blind pending)"
+scene103 "" edited
+check "claim has no issue and a home row" jq -e '.homeIssue == null and any(.files[]; .file == "home")' <<<"$(own103 plan pending)"
+scene103 alice seed
+check "copy has no issue and a home row" jq -e '.homeIssue == null and any(.files[]; .file == "home")' <<<"$(CALLER103=alice own103 plan pending)"
+scene103 "" edited
+check "legacy has no issue" jq -e '.homeIssue == null and any(.files[]; .file == "home")' <<<"$(own103 legacy pending)"
+check "no home support has no issue" jq -e '.homeIssue == null and all(.files[]; .file != "home")' <<<"$(own103 none pending)"
 rm -rf "$O62"
 
 echo "failure is a value, not an exit code"

@@ -201,6 +201,10 @@ when reverting the code.
 
 ## Deviations
 
+- Step 1 also fails the preflight read if its private Home Manager snapshot
+  cannot be read or does not contain a single plan object. This keeps an
+  internal snapshot failure from being mistaken for a valid keep action.
+
 - Steps 2 and 5 give Apply a separate 15-second queue-read timeout. The
   five-second confirmation window is unchanged. A single five-second timer
   could expire while the adapter still waited for its ten-second Home
