@@ -4,7 +4,7 @@ title: The menu
 
 # The menu
 
-One card, seven tabs, a list, and two lines at the bottom. Everything in this
+One card, seven tabs, a list, and the workflow status at the bottom. Everything in this
 manual happens on this surface, so it is worth thirty seconds.
 
 ![The menu, on the Apps tab](../img/01-apps.png)
@@ -25,13 +25,16 @@ manual happens on this surface, so it is worth thirty seconds.
 | **Queue** | What the next apply will copy, and whether it evaluates — see [Applying](applying) |
 
 **Selection** shows how many packages are in your selection, whatever the
-search shows; **Queue** shows how many changes are queued, and `?` when the
-queue could not be read.
+search shows. **Queue** shows the queued change count, `!` when Home
+Manager blocks apply, and `?` when the queue is incomplete or unreadable.
+On narrow displays, the tab strip scrolls to the tab reached by keyboard.
 
 ## The list
 
 `j`/`k` or `↑`/`↓`. `PAGE UP`/`PAGE DOWN` for ten at a time, `HOME` for the
-top. Pointing at a row or a tab highlights it; it never moves the cursor.
+top. Hovering highlights a row or tab. Press `F2` or click **Details**
+to open available details for the selected row, then use the arrows or
+Page Up and Page Down to read them.
 
 The box at the left of each row is the state, and it has three values rather
 than two:
@@ -64,12 +67,15 @@ placeholder says which:
 closes the menu. It does not do both at once, because doing both loses a
 query you just typed.
 
-## The two lines at the bottom
+## The footer
 
 The left one is the queue: **nothing queued**, or **3 changes queued**, and
 **· never applied** if this machine has not run an apply yet. While the queue
 is being read it says **reading queue…**; if it cannot be read it says
-**queue unknown --** and why.
+**queue unknown --** and why. Home Manager issues appear as **Apply
+blocked** or **Queue incomplete**. The footer shows shortcuts for the
+current workflow and offers **View log** when an in-panel build is running
+or has a result.
 
 Above it, when there is something to say, is whatever the writer last told
 you. That is where a refusal appears — an unfree package under a policy that

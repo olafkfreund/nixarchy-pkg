@@ -32,6 +32,7 @@ BarWidget {
   // -1 is "not known"; 0 is the only value that means nothing is queued.
   property int queued: -1
   property string queueError: ""
+  property var homeIssue: null
   property bool neverApplied: false
 
   // A drawn mark rather than a font glyph. The snowflake this started with
@@ -49,12 +50,14 @@ BarWidget {
     command: [root.script, "pending"]
     stdout: StdioCollector {
       onStreamFinished: {
+        root.homeIssue = null
         try {
           var data = JSON.parse(text)
           if (data.ok === true) {
             root.queued = (typeof data.total === "number") ? data.total : -1
             root.queueError = ""
             root.neverApplied = data.neverApplied === true
+            root.homeIssue = data.homeIssue || null
           } else {
             root.queued = -1
             root.queueError = data.error || "could not read the queue"
@@ -99,7 +102,11 @@ BarWidget {
     // The count rides the mark as a badge, so the button itself carries no
     // text: a glyph and a number side by side would be two widgets wide.
     text: ""
-    tooltipText: root.queued === -1 && root.queueError
+    tooltipText: root.homeIssue
+      ? "nixarchy · " + (root.homeIssue.status === "blocked" ? "apply blocked: " : "queue incomplete: ")
+        + root.homeIssue.reason + (root.queued > 0 ? "\n" + root.queued
+          + (root.queued === 1 ? " change queued" : " changes queued") : "")
+      : root.queued === -1 && root.queueError
       ? "nixarchy \u00b7 queue unknown: " + root.queueError
       : root.queued === -1 ? "nixarchy \u00b7 reading the queue\u2026"
       : root.queued === 0
@@ -147,7 +154,7 @@ BarWidget {
         // that resizes the bar takes the badge with it.
         Rectangle {
           id: badge
-          visible: root.queued > 0 || (root.queued === -1 && root.queueError !== "")
+          visible: !!root.homeIssue || root.queued > 0 || (root.queued === -1 && root.queueError !== "")
           anchors.horizontalCenter: mark.horizontalCenter
           anchors.horizontalCenterOffset: Math.round(Style.bar.iconFont * 0.42)
           anchors.verticalCenter: mark.verticalCenter
@@ -155,7 +162,7 @@ BarWidget {
           height: Math.round(Style.bar.iconFont * 0.95)
           width: Math.max(height, count.implicitWidth + Math.round(height * 0.45))
           radius: height / 2
-          color: Commons.Color.accent
+          color: root.homeIssue ? Commons.Color.urgent : Commons.Color.accent
           // A rim in the bar's own background, so the corner the badge
           // covers still reads as a corner rather than the two shapes
           // fusing into one.
@@ -168,7 +175,8 @@ BarWidget {
             // Centring a line box leaves the digit riding high, because it
             // reserves descender room a digit never uses.
             anchors.verticalCenterOffset: Math.round(font.pixelSize * 0.1)
-            text: root.queued === -1 ? "?" : root.queued
+            text: root.homeIssue && root.homeIssue.status === "blocked" ? "!"
+              : root.homeIssue || root.queued === -1 ? "?" : root.queued
             textFormat: Text.PlainText
             font.family: Style.font.family
             font.pixelSize: Math.round((badge.height - 2 * badge.border.width) * 0.88)

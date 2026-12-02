@@ -37,10 +37,11 @@ would not. One list, two ways in.
 It shows nothing. An empty queue is not news. It also shows nothing while
 the queue is still being read.
 
-## When the queue cannot be read
+## When the queue is incomplete or apply is blocked
 
-It shows **?**, and its tooltip says why. A count nobody can vouch for is
-not shown as 0.
+The badge shows **?** when the queue is incomplete or unreadable, and **!**
+when Home Manager would refuse to apply. The tooltip explains the reason,
+and opening the Queue tab shows any readable changes.
 
 ## "never applied"
 

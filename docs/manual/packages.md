@@ -42,8 +42,11 @@ anywhere in the name, then the description. A plain substring match over a
 hundred thousand packages buries the obvious answer — searching `git` should
 not open on something whose description happens to mention it.
 
-`RETURN` adds the row under the cursor. One line, in
-`~/.config/nixarchy/apps.nix`, and nothing is built until you apply.
+`RETURN` queues the selected package for the system. The footer shows the
+user-scope shortcut when available and explains when it is unavailable.
+A new query shows **Searching…** until its results arrive. Press `F2` for
+the selected package's details. The system selection is written to
+`~/.config/nixarchy/apps.nix` and is built on apply.
 
 ## The flags
 
@@ -94,8 +97,8 @@ brings its own entire closure. `nixarchy doctor` measures the cost: btop at
 the same version is 0 shared paths and 51 MB duplicated; vlc is 1.5 GB.
 
 So the key asks twice. The first press tells you which channel it would come
-from and what it will cost; the second does it. Anything else you press
-cancels.
+from and what it will cost; the second does it. An unrelated key, a change of selected row, or five seconds
+cancels. Holding the keys down leaves the confirmation waiting for a new press.
 
 It also tells you that `unfree`, `broken` and `insecure` are **not known** for that
 channel, and that is exact rather than cautious: the flags on the row

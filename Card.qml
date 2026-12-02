@@ -85,6 +85,13 @@ Item {
     return ""
   }
   readonly property bool showPreview: previewText.length > 0 && width >= Style.space(760)
+  readonly property string detailText: previewText || (currentRow && currentRow.detail ? String(currentRow.detail) : "")
+  readonly property bool packageSearch: Boolean(model && model.tab === 2 && model.searching)
+  readonly property string scopeStatus: {
+    if (!packageSearch || !model.userScope) return ""
+    return model.userScope.available ? (model.userScope.note || "")
+      : "User scope unavailable: " + model.userScope.reason
+  }
 
   readonly property real rowHeight: Math.round(Style.font.heading * 2.2)
   // Deliberately NOT derived from the list's contentHeight: the surface
@@ -97,62 +104,90 @@ Item {
   // call model.activate() directly, which on the Options tab is `opt
   // remove` -- clicking an option deleted it instead of opening its form.
   signal requestActivate(int index)
+  signal requestDetails()
+  signal requestLog()
 
   // ---- tabs -----------------------------------------------------------
 
-  Row {
+  Flickable {
     id: header
     objectName: "header"
     anchors { top: parent.top; left: parent.left; right: parent.right }
     height: Style.font.heading + Style.space(14)
-    spacing: Style.space(14)
+    contentWidth: tabRow.implicitWidth
+    contentHeight: height
+    clip: true
+    interactive: contentWidth > width
+    flickableDirection: Flickable.HorizontalFlick
+    boundsBehavior: Flickable.StopAtBounds
 
-    Repeater {
-      model: root.model ? root.model.tabs : []
+    function keepCurrentTabVisible() {
+      const tab = root.model ? tabRepeater.itemAt(root.model.tab) : null
+      if (!tab) return
+      const left = Math.min(tab.x, contentX)
+      const right = tab.x + tab.width - width
+      contentX = Math.max(0, Math.min(contentWidth - width, Math.max(left, right)))
+    }
 
-      Item {
-        id: tabItem
-        required property int index
-        required property string modelData
-        readonly property bool current: root.model && root.model.tab === index
-        width: label.implicitWidth
-        height: header.height
+    onContentWidthChanged: Qt.callLater(keepCurrentTabVisible)
+    onWidthChanged: Qt.callLater(keepCurrentTabVisible)
+    Connections {
+      target: root.model
+      function onTabChanged() { Qt.callLater(header.keepCurrentTabVisible) }
+    }
 
-        // Rows take a click; so do the tabs above them (#30). setTab moves
-        // the keyboard the way a key would.
-        MouseArea {
-          id: tabMouse
-          anchors.fill: parent
-          hoverEnabled: true
-          onClicked: if (root.model) root.model.setTab(tabItem.index)
-        }
+    Row {
+      id: tabRow
+      spacing: Style.space(14)
 
-        Text {
-          id: label
-          anchors.verticalCenter: parent.verticalCenter
-          text: {
-            const n = root.model ? root.model.tabCount(tabItem.index) : ""
-            return tabItem.modelData + (n ? " " + n : "")
+      Repeater {
+        id: tabRepeater
+        model: root.model ? root.model.tabs : []
+
+        Item {
+          id: tabItem
+          required property int index
+          required property string modelData
+          readonly property bool current: root.model && root.model.tab === index
+          width: label.implicitWidth
+          height: header.height
+
+          // Rows take a click; so do the tabs above them (#30). setTab moves
+          // the keyboard the way a key would.
+          MouseArea {
+            id: tabMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            onClicked: if (root.model) root.model.setTab(tabItem.index)
           }
-          textFormat: Text.PlainText
-          font.family: root.fontFamily
-          font.pixelSize: Style.font.heading
-          color: tabItem.current ? Commons.Color.menu.selectedText
-               : tabMouse.containsMouse ? root.fg : root.dim
-          Behavior on color {
-            enabled: !Style.reduceMotion
-            ColorAnimation { duration: Style.duration(120) }
-          }
-        }
 
-        // The current tab is named by a rule under it rather than by a
-        // filled pill: a pill is a second surface, and this is one. Flag pills
-        // are the exception, because they are warnings.
-        Rectangle {
-          anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-          height: Math.max(1, Style.space(2))
-          visible: parent.current
-          color: Commons.Color.menu.selectedText
+          Text {
+            id: label
+            anchors.verticalCenter: parent.verticalCenter
+            text: {
+              const n = root.model ? root.model.tabCount(tabItem.index) : ""
+              return tabItem.modelData + (n ? " " + n : "")
+            }
+            textFormat: Text.PlainText
+            font.family: root.fontFamily
+            font.pixelSize: Style.font.heading
+            color: tabItem.current ? Commons.Color.menu.selectedText
+                 : tabMouse.containsMouse ? root.fg : root.dim
+            Behavior on color {
+              enabled: !Style.reduceMotion
+              ColorAnimation { duration: Style.duration(120) }
+            }
+          }
+
+          // The current tab is named by a rule under it rather than by a
+          // filled pill: a pill is a second surface, and this is one. Flag pills
+          // are the exception, because they are warnings.
+          Rectangle {
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+            height: Math.max(1, Style.space(2))
+            visible: parent.current
+            color: Commons.Color.menu.selectedText
+          }
         }
       }
     }
@@ -415,6 +450,8 @@ Item {
           : root.model.flakeTab ? (root.model.query.length > 0
               ? "RETURN to see what \u201c" + root.model.query + "\u201d offers"
               : "no flake inputs declared here yet")
+          : root.model.searching && root.model.searchLoading ? "Searching…"
+          : root.model.searching && root.model.searchError ? root.model.searchError
           : root.model.searching ? "nothing matches \u201c" + root.model.query + "\u201d"
           // Ahead of the indexTab branch deliberately: the Selection tab is
           // also an index tab, so the general answer would shadow this one
@@ -428,11 +465,11 @@ Item {
       textFormat: Text.PlainText
       font.family: root.fontFamily
       font.pixelSize: Style.font.heading
-      color: root.dim
+      color: root.model && root.model.searchError ? Commons.Color.urgent : root.dim
     }
   }
 
-  // Wheel-scrolled only and never focused, so the keyboard stays on the list.
+  // Keyboard users can open the same preview with F2.
   Item {
     id: preview
     objectName: "preview"
@@ -535,19 +572,95 @@ Item {
 
       Text {
         id: messageText
+        objectName: "messageText"
         width: parent.width
         text: root.model ? root.model.message : ""
         textFormat: Text.PlainText
         wrapMode: Text.Wrap
         font.family: root.fontFamily
         font.pixelSize: Style.font.title
-        color: root.dim
+        color: root.model && root.model.messageUrgent ? Commons.Color.urgent : root.fg
+      }
+    }
+
+    Text {
+      objectName: "scopeStatus"
+      x: Style.space(10)
+      width: parent.width - Style.space(20)
+      visible: text.length > 0
+      text: root.scopeStatus
+      textFormat: Text.PlainText
+      wrapMode: Text.Wrap
+      font.family: root.fontFamily
+      font.pixelSize: Style.font.title
+      color: root.fg
+    }
+
+    Flow {
+      x: Style.space(10)
+      width: parent.width - Style.space(20)
+      spacing: Style.space(14)
+
+      Text {
+        id: contextHint
+        objectName: "contextHint"
+        visible: text.length > 0
+        width: Math.min(implicitWidth, parent.width)
+        wrapMode: Text.Wrap
+        text: root.packageSearch
+          ? (root.currentRow ? "Return Queue for system"
+              + (root.model.userScope.available ? "   Ctrl+Return Queue for user" : "") : "")
+          : root.model && root.model.queueTab ? "C Check   Shift+C Dry run" : ""
+        textFormat: Text.PlainText
+        font.family: root.fontFamily
+        font.pixelSize: Style.font.title
+        color: root.fg
+      }
+
+      Text {
+        id: detailsHint
+        objectName: "detailsAction"
+        visible: root.detailText.length > 0
+        text: "F2 Details"
+        font.family: root.fontFamily
+        font.pixelSize: Style.font.title
+        color: Commons.Color.menu.selectedText
+        Accessible.role: Accessible.Button
+        Accessible.name: "Details"
+        Accessible.onPressAction: root.requestDetails()
+        MouseArea {
+          anchors.fill: parent
+          cursorShape: Qt.PointingHandCursor
+          onClicked: root.requestDetails()
+        }
+      }
+
+      Text {
+        id: buildHint
+        objectName: "viewLogAction"
+        visible: text.length > 0
+        width: Math.min(implicitWidth, parent.width)
+        wrapMode: Text.Wrap
+        text: root.model && root.model.buildStatus ? root.model.buildStatus + " · F3 View log" : ""
+        textFormat: Text.PlainText
+        font.family: root.fontFamily
+        font.pixelSize: Style.font.title
+        color: root.model && (root.model.applyOutcome === "failed" || root.model.applyOutcome === "unknown")
+          ? Commons.Color.urgent : Commons.Color.menu.selectedText
+        Accessible.role: Accessible.Button
+        Accessible.name: text
+        Accessible.onPressAction: root.requestLog()
+        MouseArea {
+          anchors.fill: parent
+          cursorShape: Qt.PointingHandCursor
+          onClicked: root.requestLog()
+        }
       }
     }
 
     Item {
       width: parent.width
-      height: Style.font.title + Style.space(10)
+      height: Math.max(hints.implicitHeight, Style.font.title) + Style.space(10)
 
       Text {
         id: queueText
@@ -563,18 +676,24 @@ Item {
         elide: Text.ElideRight
         text: {
           if (!root.model) return ""
-          if (root.model.queued === -1)
+          const n = root.model.queued
+          const countText = n + (n === 1 ? " change queued" : " changes queued")
+          if (root.model.homeIssue) {
+            const status = root.model.homeIssue.status === "blocked" ? "Apply blocked" : "Queue incomplete"
+            return n > 0 ? status + " · " + countText : status
+          }
+          if (n === -1)
             return root.model.queueError ? "queue unknown -- " + root.model.queueError
                                          : "reading queue\u2026"
-          if (root.model.queued === 0) return "nothing queued"
-          var n = root.model.queued
-          return n + (n === 1 ? " change queued" : " changes queued")
+          if (n === 0) return "nothing queued"
+          return countText
               + (root.model.neverApplied ? " \u00b7 never applied" : "")
         }
         textFormat: Text.PlainText
         font.family: root.fontFamily
         font.pixelSize: Style.font.title
-        color: root.model && root.model.queued > 0 ? Commons.Color.menu.selectedText : root.dim
+        color: root.model && (root.model.homeIssue || root.model.queueError) ? Commons.Color.urgent
+          : root.model && root.model.queued > 0 ? Commons.Color.menu.selectedText : root.dim
       }
 
       // A stale index may be missing flags (unfree, broken, insecure), or carry
@@ -591,7 +710,9 @@ Item {
           right: optionsText.visible ? optionsText.left : hints.left; rightMargin: Style.space(14)
           verticalCenter: parent.verticalCenter
         }
-        width: Math.min(implicitWidth, parent.width * 0.35)
+        width: Math.min(implicitWidth, parent.width * 0.35,
+                        Math.max(0, parent.width - hints.width
+                                 - (optionsText.visible ? optionsText.width : 0) - Style.space(128)))
         elide: Text.ElideRight
         visible: root.model && root.model.indexStale
         text: root.model && typeof root.model.indexLine === "function"
@@ -628,6 +749,9 @@ Item {
           right: parent.right; rightMargin: Style.space(10)
           verticalCenter: parent.verticalCenter
         }
+        width: Math.min(implicitWidth, parent.width * 0.34)
+        horizontalAlignment: Text.AlignRight
+        wrapMode: Text.Wrap
         text: root.model && (root.model.busy || root.model.reindexing) ? "working\u2026" : "? keys   a apply   esc close"
         textFormat: Text.PlainText
         font.family: root.fontFamily

@@ -72,6 +72,23 @@ TestCase {
     answer({ ok: false, error: "x" }); answer({ ok: true, total: 2 })
     compare(p.queued, 2); compare(p.queueError, "")
   }
+  function test_home_issue_tooltip_and_recovery() {
+    answer({ ok: true, total: 0, homeIssue: { status: "blocked", reason: "Owned by alice" } })
+    compare(p.queued, 0)
+    compare(button.tooltipText, "nixarchy · apply blocked: Owned by alice")
+    answer({ ok: true, total: 2, homeIssue: { status: "unknown", reason: "No answer" } })
+    compare(button.tooltipText, "nixarchy · queue incomplete: No answer\n2 changes queued")
+    answer({ ok: false, error: "Other failure" })
+    compare(p.homeIssue, null)
+    compare(button.tooltipText, "nixarchy · queue unknown: Other failure")
+    answer({ ok: true, total: 0, homeIssue: { status: "blocked", reason: "Owned by alice" } })
+    answer("not JSON")
+    compare(p.homeIssue, null)
+    compare(button.tooltipText, "nixarchy · queue unknown: could not read the queue")
+    answer({ ok: true, total: 2, homeIssue: null })
+    compare(button.tooltipText, "2 changes waiting for a rebuild")
+  }
+
   function test_buttons() {
     pending.running = false; summon.running = false
     button.pressed(Qt.LeftButton)

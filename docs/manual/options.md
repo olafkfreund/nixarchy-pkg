@@ -49,8 +49,8 @@ with a label — an actual widget, when the type admits one.
 | `null or` one of these types | The widget plus a `null` choice; `CTRL+N` toggles it |
 | anything else | See below |
 
-The type, the documentation and the default are all shown. `RETURN` writes,
-`ESCAPE` cancels.
+The form shows the type, documentation, and default. Its footer shows the
+submit key for the current editor. `ESCAPE` cancels.
 
 String lists keep each nonblank line as one item, including a line such as
 `console=ttyS0,115200n8`. Integer lists check each item's declared bounds.
@@ -95,9 +95,10 @@ submodules, functions, and lists of more complex values use the scaffold.
 Package types also use it when `apps.nix` does not take `pkgs`; the form says
 why.
 
-They get the option's own example — or its default — in a text box, with
-its type and documentation beside it. Edit it and RETURN writes it as a
-live value; leave it untouched and nothing is written.
+They get the option's example or default in a text box, alongside the type
+and documentation. Edit it and press `CTRL+RETURN` to write the expression
+to the selection for the next apply. `RETURN` adds a line. An untouched
+editor writes nothing.
 
 That is not the form giving up. A widget for "a list of submodules" would
 have to pretend to understand Nix, and the first thing it would do is let you

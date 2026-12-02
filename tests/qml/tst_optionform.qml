@@ -389,6 +389,31 @@ TestCase {
     tf.text = ""; compare(form.nixValue(), "")
   }
 
+  function test_submit_hint_matches_the_editor_data() {
+    return [
+      { tag: "list", option: { widget: "list", item: "string" }, multiline: true, value: '[ "x" ]' },
+      { tag: "multiline string", option: { widget: "string", multiline: true }, multiline: true, value: '"x\\n"' },
+      { tag: "scaffold", option: { widget: "scaffold" }, multiline: true, value: "x" },
+      { tag: "single-line string", option: { widget: "string" }, multiline: false, value: '"x"' }
+    ]
+  }
+
+  function test_submit_hint_matches_the_editor(data) {
+    open(data.option)
+    var hint = findChild(form, "submitHint")
+    verify(hint.text.startsWith(data.multiline ? "CTRL+RETURN writes" : "RETURN writes"))
+    var field = findChild(form, data.multiline ? "scaffoldField" : "textField")
+    tryCompare(field, "activeFocus", true)
+    keyClick(Qt.Key_X)
+    keyClick(Qt.Key_Return)
+    if (data.multiline) {
+      compare(field.text, "x\n")
+      compare(writeProc(), null)
+      keyClick(Qt.Key_Return, Qt.ControlModifier)
+    }
+    compare(writeProc().command.slice(-1)[0], data.value)
+  }
+
   function test_list_and_multiline_values() {
     open({ widget: "list", item: "string" })
     var field = findChild(form, "scaffoldField")

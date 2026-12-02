@@ -51,6 +51,8 @@ FocusScope {
   // editor instead, as the text it is (#28).
   property bool forceScaffold: false
   readonly property string widget: forceScaffold ? "scaffold" : (option.widget || "")
+  readonly property bool multilineEditor: widget === "scaffold" || widget === "list"
+      || (widget === "string" && option.multiline === true)
   // What apps.nix says now: {state: absent | scaffold | set, value}.
   readonly property var current: option.current || ({ state: "absent" })
   // The path a write in flight is for. A result for any other form -- this
@@ -300,11 +302,10 @@ FocusScope {
       // from the list the form was closed back to.
       if (!root.open) return
       if (root.nameSlots.length > 0 && root.option.template === null) nameFields.itemAt(0).forceActiveFocus()
-      else if (root.widget === "string" && root.option.multiline === true) scaffoldField.forceActiveFocus()
+      else if (root.multilineEditor) scaffoldField.forceActiveFocus()
       else if (root.widget === "string")   textField.forceActiveFocus()
       else if (root.widget === "integer") integerField.forceActiveFocus()
       else if (root.widget === "package") packageField.forceActiveFocus()
-      else if (root.widget === "scaffold" || root.widget === "list" || root.option.multiline === true) scaffoldField.forceActiveFocus()
       else                                 root.forceActiveFocus()
     })
   }
@@ -736,7 +737,7 @@ FocusScope {
               if (root.widget === "string" && root.option.multiline !== true) textField.forceActiveFocus()
               else if (root.widget === "integer") integerField.forceActiveFocus()
               else if (root.widget === "package") packageField.forceActiveFocus()
-              else if (root.widget === "scaffold" || root.widget === "list" || root.option.multiline === true) scaffoldField.forceActiveFocus()
+              else if (root.multilineEditor) scaffoldField.forceActiveFocus()
               else root.forceActiveFocus()
             }
           }
@@ -868,7 +869,7 @@ FocusScope {
       }
 
       Column {
-        visible: root.widget === "scaffold" || root.widget === "list" || (root.widget === "string" && root.option.multiline === true)
+        visible: root.multilineEditor
         width: parent.width
         spacing: Style.space(6)
 
@@ -959,10 +960,12 @@ FocusScope {
       }
 
       Text {
+        objectName: "submitHint"
         width: parent.width
+        wrapMode: Text.Wrap
         text: (root.widget === "boolean" ? "SPACE toggles   RETURN writes   ESC cancels"
             : root.widget === "enum"    ? "j / k choose    RETURN writes   ESC cancels"
-            : root.widget === "scaffold"
+            : root.multilineEditor
               ? "CTRL+RETURN writes   ESC cancels   \u2014 RETURN is a newline, empty keeps the " + (root.current.state === "set" ? "current value" : "default")
               : "RETURN writes   ESC cancels   \u2014 empty keeps the " + (root.current.state === "set" ? "current value" : "default"))
               + (root.option.nullable === true ? "   CTRL+N toggles null" : "")
