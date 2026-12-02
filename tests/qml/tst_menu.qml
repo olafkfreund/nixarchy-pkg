@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Window
 import QtTest
 
 TestCase {
@@ -421,7 +422,9 @@ TestCase {
     keyClick(Qt.Key_PageDown)
     verify(detail.contentY > 0)
     keyClick(Qt.Key_Escape)
-    mouseClick(findChild(keys, "detailsAction"))
+    var action = findChild(keys, "detailsAction")
+    verify(waitForPolish(action.Window.window))
+    mouseClick(action)
     verify(pkg.detailText.includes("line 119"))
     verify(keys.activeFocus)
   }

@@ -96,8 +96,9 @@ Package types also use it when `apps.nix` does not take `pkgs`; the form says
 why.
 
 They get the option's example or default in a text box, alongside the type
-and documentation. Edit it and press `CTRL+RETURN` to queue the expression.
-`RETURN` adds a line. An untouched editor writes nothing.
+and documentation. Edit it and press `CTRL+RETURN` to write the expression
+to the selection for the next apply. `RETURN` adds a line. An untouched
+editor writes nothing.
 
 That is not the form giving up. A widget for "a list of submodules" would
 have to pretend to understand Nix, and the first thing it would do is let you
