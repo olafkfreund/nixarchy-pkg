@@ -153,6 +153,7 @@ TestCase {
     m._reindexer.finish(1)
     compare(m.reindexing, false)
     verify(m.message.indexOf("ended without answering") >= 0)
+    verify(m.messageUrgent)
   }
 
   function test_reindex_answer_unblocks() {
@@ -175,6 +176,17 @@ TestCase {
   // A state answer and a rows answer are told apart by shape, not by which
   // command was run. reindex answers {ok, indexStale, message} and nothing
   // else, and absorbing that as state used to empty every tab (#26).
+  function test_adapter_failures_keep_their_urgency() {
+    m._absorb("null", false)
+    compare(m.message, "could not read the adapter")
+    verify(m.messageUrgent)
+    m._absorb(JSON.stringify({ok:false, message:"index rebuild failed"}), false)
+    compare(m.message, "index rebuild failed")
+    verify(m.messageUrgent)
+    m._absorb(JSON.stringify({ok:true, message:"index rebuilt"}), false)
+    verify(!m.messageUrgent)
+  }
+
   function test_absorb_dispatches_by_shape() {
     m._absorb(JSON.stringify({ ok: true, apps: [{ id: "a" }], services: [] }), false)
     compare(m.state.apps.length, 1, "a state answer becomes the catalogue")
@@ -395,7 +407,7 @@ TestCase {
     m.setTab(2)
     m.setQuery("git")
     m.runSearch()
-    m._searcher.finish(1)
+    m._searcher.running = false // Quickshell does not emit exited on a failed start.
     tryCompare(m, "searchLoading", false)
     verify(m.searchError.length > 0)
     m.setQuery("gitui")

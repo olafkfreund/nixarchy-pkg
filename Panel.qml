@@ -104,7 +104,8 @@ BarWidget {
     text: ""
     tooltipText: root.homeIssue
       ? "nixarchy · " + (root.homeIssue.status === "blocked" ? "apply blocked: " : "queue incomplete: ")
-        + root.homeIssue.reason
+        + root.homeIssue.reason + (root.queued > 0 ? "\n" + root.queued
+          + (root.queued === 1 ? " change queued" : " changes queued") : "")
       : root.queued === -1 && root.queueError
       ? "nixarchy \u00b7 queue unknown: " + root.queueError
       : root.queued === -1 ? "nixarchy \u00b7 reading the queue\u2026"

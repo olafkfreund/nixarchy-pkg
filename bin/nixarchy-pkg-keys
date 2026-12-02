@@ -26,7 +26,7 @@ RIGHT  /  l                -> Next tab
 TAB  /  SHIFT + TAB        -> Cycle tabs
 PAGE UP  /  PAGE DOWN      -> Ten rows at a time
 F2                         -> Open details for the selected row when available.
-                              Arrow keys and Page Up / Down scroll. Esc goes back
+                              Arrow keys and Page Up / Down scroll. Other keys close it
 -- Find ---------------------------
 /                          -> Search. On Apps and Services it filters what
                               is already listed; on Selection and Options it
@@ -96,8 +96,7 @@ j / k, PAGE UP / PAGE DOWN -> Scroll the build log. Scrolling back stops it
                               following the build; END follows again
 ESCAPE                     -> Stop watching the log. The build keeps going:
                               it is elevating, downloading and switching a
-                              system, and stopping half way is never what
-                              reaching for ESCAPE meant
+                              system. F3 returns to the log
 KEYS
 }
 

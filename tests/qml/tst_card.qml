@@ -529,10 +529,10 @@ TestCase {
   function test_context_status_and_message_colors() {
     fakeModel.tab = 2
     fakeModel.query = "ripgrep"
-    tryCompare(byName(card, "contextHint"), "text", "Enter Queue for system")
+    tryCompare(byName(card, "contextHint"), "text", "Return Queue for system")
     verify(byName(card, "scopeStatus").text.includes("Home Manager part is missing"))
     fakeModel.userScope = { available: true, note: "First apply claims home.nix" }
-    verify(byName(card, "contextHint").text.includes("Ctrl+Enter Queue for user"))
+    verify(byName(card, "contextHint").text.includes("Ctrl+Return Queue for user"))
     compare(byName(card, "scopeStatus").text, "First apply claims home.nix")
     fakeModel.tab = 6
     fakeModel.queueTab = true
@@ -540,7 +540,9 @@ TestCase {
     fakeModel.homeIssue = { status: "unknown", reason: "No answer" }
     compare(byName(card, "queueStatus").text, "Queue incomplete")
     fakeModel.homeIssue = { status: "blocked", reason: "Owned by someone else" }
-    compare(byName(card, "queueStatus").text, "Apply blocked")
+    fakeModel.queued = 2
+    compare(byName(card, "queueStatus").text, "Apply blocked · 2 changes queued")
+    fakeModel.queued = 0
     fakeModel.message = "Confirm action"
     var label = byName(card, "messageText")
     compare(label.color, card.fg)

@@ -608,8 +608,8 @@ Item {
         width: Math.min(implicitWidth, parent.width)
         wrapMode: Text.Wrap
         text: root.packageSearch
-          ? (root.currentRow ? "Enter Queue for system"
-              + (root.model.userScope.available ? "   Ctrl+Enter Queue for user" : "") : "")
+          ? (root.currentRow ? "Return Queue for system"
+              + (root.model.userScope.available ? "   Ctrl+Return Queue for user" : "") : "")
           : root.model && root.model.queueTab ? "C Check   Shift+C Dry run" : ""
         textFormat: Text.PlainText
         font.family: root.fontFamily
@@ -676,14 +676,17 @@ Item {
         elide: Text.ElideRight
         text: {
           if (!root.model) return ""
-          if (root.model.homeIssue)
-            return root.model.homeIssue.status === "blocked" ? "Apply blocked" : "Queue incomplete"
-          if (root.model.queued === -1)
+          const n = root.model.queued
+          const countText = n + (n === 1 ? " change queued" : " changes queued")
+          if (root.model.homeIssue) {
+            const status = root.model.homeIssue.status === "blocked" ? "Apply blocked" : "Queue incomplete"
+            return n > 0 ? status + " · " + countText : status
+          }
+          if (n === -1)
             return root.model.queueError ? "queue unknown -- " + root.model.queueError
                                          : "reading queue\u2026"
-          if (root.model.queued === 0) return "nothing queued"
-          var n = root.model.queued
-          return n + (n === 1 ? " change queued" : " changes queued")
+          if (n === 0) return "nothing queued"
+          return countText
               + (root.model.neverApplied ? " \u00b7 never applied" : "")
         }
         textFormat: Text.PlainText

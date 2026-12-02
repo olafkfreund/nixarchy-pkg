@@ -490,13 +490,18 @@ Singleton {
     stdout: StdioCollector {
       onStreamFinished: root._settleSearch(text)
     }
-    onExited: function (code, status) {
-      var request = root._searchRequest
+    onRunningChanged: {
+      if (running) return
+      if (root._searchAbsorbed) {
+        root._searchRerun()
+        return
+      }
+      // Quickshell emits runningChanged, but no exited, if exec fails.
+      const request = root._searchRequest
       Qt.callLater(function () {
         if (request === root._searchRequest) root._settleSearch("")
       })
     }
-    onRunningChanged: root._searchRerun()
   }
 
   property Process _writer: Process {
@@ -512,8 +517,8 @@ Singleton {
     onExited: function (code, status) {
       root.busy = false
       if (code !== 0 && root.message === "")
-        root.message = "the adapter ended without answering (exit " + code
-                     + "); nothing is known to be written"
+        root.reportError("the adapter ended without answering (exit " + code
+                         + "); nothing is known to be written")
     }
   }
 
@@ -581,7 +586,7 @@ Singleton {
     onExited: function (code, status) {
       root.reindexing = false
       if (code !== 0 && !root._reindexAnswered)
-        root.message = "the index rebuild ended without answering (exit " + code + ")"
+        root.reportError("the index rebuild ended without answering (exit " + code + ")")
     }
   }
 
@@ -636,13 +641,10 @@ Singleton {
   }
 
   function _absorb(text, isWrite) {
-    var data
-    try {
-      data = JSON.parse(text)
-    } catch (e) {
-      // The adapter answers with an object even when it fails, so
-      // unparseable output means it did not run at all.
-      root.message = "could not read the adapter"
+    var data = null
+    try { data = JSON.parse(text) } catch (e) {}
+    if (!data || typeof data !== "object" || Array.isArray(data)) {
+      reportError("could not read the adapter")
       return
     }
     // Index facts ride on state, search and reindex answers alike, failed or
@@ -653,9 +655,9 @@ Singleton {
     if (isWrite && pendingDeclare
         && (data.ok !== true || data.name !== pendingDeclare.name || data.url !== pendingDeclare.ref))
       pendingDeclare = null
-    if (data.ok === false && data.error) {
+    if (data.ok === false) {
       root._absorbOptions(data.options, true)
-      root.reportError(String(data.error))
+      root.reportError(String(data.error || data.message || "the adapter refused the request"))
       return
     }
     if (data.rows !== undefined) {
@@ -946,7 +948,7 @@ Singleton {
     var row = rowAt(cursor)
     if (!row) return
     if (row.scope === "user" && !userScope.available) {
-      message = userScope.reason
+      reportError(userScope.reason)
       return
     }
     if (indexTab && searching) {
@@ -1020,9 +1022,9 @@ Singleton {
     // Nothing to arm: there is no "other" channel to name, and sending a
     // plain add from here would be the RETURN key under another name.
     if (other === "") {
-      message = row.name + " -- cannot tell which channel this machine follows from "
+      reportError(row.name + " -- cannot tell which channel this machine follows from "
         + (state.flakeDir || "the flake") + "/flake.nix, so there is no \"other\" channel"
-        + " to add from -- RETURN adds it from this one"
+        + " to add from -- RETURN adds it from this one")
       return
     }
 
@@ -1130,7 +1132,7 @@ Singleton {
       Qt.callLater(function () {
         if (!root.inspecting || root._inspectRun !== root._inspectToken) return
         root.inspecting = false
-        root.message = "could not read what that flake exposes"
+        root.reportError("could not read what that flake exposes")
       })
     }
     stdout: StdioCollector {
@@ -1144,7 +1146,7 @@ Singleton {
           root.message = ""
         } catch (e) {
           root.inspected = null
-          root.message = "could not read what that flake exposes"
+          root.reportError("could not read what that flake exposes")
         }
         root.cursor = 0
         root.refreshed()

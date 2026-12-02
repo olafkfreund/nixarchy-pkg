@@ -597,7 +597,7 @@ Item {
     if (!row) return
     if (pkg.tab === 3) {
       if (row.scope === "user" && !pkg.userScope.available) {
-        pkg.message = pkg.userScope.reason
+        pkg.reportError(pkg.userScope.reason)
         return
       }
       form.begin(row)

@@ -201,6 +201,14 @@ when reverting the code.
 
 ## Deviations
 
+- Step 2 settles search on stdout completion or a deferred stopped signal.
+  A headless probe of Quickshell showed that a failed process launch emits
+  the stopped signal without an exit callback. The tests cover that case.
+
+- Step 3 was integrated with upstream #114. The existing singleton keeps
+  the log across menu teardown. The regression case now destroys the menu
+  and opens a new view on the same model.
+
 - Step 1 also fails the preflight read if its private Home Manager snapshot
   cannot be read or does not contain a single plan object. This keeps an
   internal snapshot failure from being mistaken for a valid keep action.
