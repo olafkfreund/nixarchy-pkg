@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 issue: 115
 spec: spec/2026-12-02-115-panel-workflows.md
 coders:
