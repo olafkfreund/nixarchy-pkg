@@ -29,6 +29,7 @@ files:
   - docs/manual/packages.md
   - docs/manual/options.md
   - docs/manual/the-menu.md
+  - docs/manual/the-bar.md
   - tests/adapter.sh
   - tests/qml/tst_pkgmodel.qml
   - tests/qml/tst_menu.qml
@@ -73,9 +74,13 @@ named functions and controls if line numbers move.
    `PkgModel.qml:400` (`setTab`), `:437` (`_searcher`) and `:752`
    (`setQuery` and `runSearch`), tie replies to the trimmed query and active
    tab generation. Clear rows on generation change and expose distinct
-   search loading and error state for Card. On exit without an answer,
-   clear loading for that generation and keep the newest query runnable.
-   Retain the existing debounce and one process. Ignore obsolete rows,
+   search loading and error state for Card. Record the generation and a
+   request identity at launch. The stdout completion and exit handlers
+   settle each request once. Defer the exit fallback with `Qt.callLater`
+   and check the captured identity before touching state. Release the
+   search process for rerun on both paths. If it exits without an answer,
+   clear current loading and expose the error. Retain the existing
+   debounce and one process. Ignore obsolete rows,
    errors and associated search metadata, including when the user has
    cleared and re-entered the same query. A refresh of the same question
    can leave its rows visible. The empty array is the common activation
@@ -94,19 +99,24 @@ named functions and controls if line numbers move.
    In `:129` (log visibility), `:1127` (log lifecycle) and `:1236`
    (`detachFromLog`), expose reattach and a persistent running/finished
    outcome for in-panel builds, including an exit without a result. A new
-   in-panel build replaces prior log and result. Terminal apply is unchanged.
+   in-panel build replaces prior log and result. Label the saved result
+   as the last in-panel build, so it remains identifiable after a terminal
+   apply. Terminal launch and execution are unchanged.
    Add focused cases in `tests/qml/tst_pkgmodel.qml:87` and near the search,
    pending and apply suites. Simulate a query change before Return, cross-tab
-   replies, query reuse, search failure/no reply versus no results, a
-   same-question refresh, confirmation expiry and selection change, both
-   apply kinds with either home issue, a blocker appearing after arming and
-   recovery. Run the QML check.
+   replies, query reuse, stdout before exit, exit before stdout, and a dead
+   process with no output followed by a successful new query. Exercise a
+   failed search versus no results, a same-question refresh, confirmation
+   expiry and selection change, both apply kinds with either home issue
+   (including a blind backend with local home.nix), a blocker appearing
+   after arming and recovery. Run the QML check.
 
 3. **Wire the visible panel and the keyboard.** In `Menu.qml:166` and
    `:193` (geometry and key handler), use more screen width on narrow
    outputs. Add F2 Details using the existing scrollable details overlay
    and F3 View log using the existing log. Also expose these actions to the
-   pointer. Pass the function keys through the search field without
+   pointer and return keyboard focus to the list when a pointer control
+   takes it. Pass the function keys through the search field without
    losing focus on ordinary text keys. Keep the existing modal precedence
    for forms and help. Escape still detaches from a running build and
    the reattach action remains visible after reopening. Reuse the log
@@ -117,7 +127,8 @@ named functions and controls if line numbers move.
    In `Card.qml:69`, `:103`, `:398` and `:480` (preview, tabs, empty
    state, footer), keep the side preview when it fits and reuse the
    same content in Details at any width. Make the tabs horizontally
-   navigable when needed and keep the active tab visible by keyboard.
+   navigable when needed and scroll the active tab into view without
+   taking keyboard focus from the list.
    Show Searching, failure and no results distinctly. Show contextual
    system and user queue actions, user-scope availability with the reason
    or ownership note, and Check hints on Queue. Make confirmations use
@@ -126,10 +137,13 @@ named functions and controls if line numbers move.
    In `Panel.qml:47`, `:95` and `:148`, render blocked and incomplete
    Home Manager states distinctly from an empty queue without changing
    the actual change count. Restore regular badge and tooltip behavior
-   after a later normal answer.
+   after a later normal answer. Clear stale Home Manager state on each
+   failed or malformed answer and show the existing generic queue error.
    Extend `tests/qml/tst_menu.qml:77`, `tst_card.qml:884` and
    `tst_panel.qml:32`. Cover immediate Return with stale rows, unrelated
-   key and repeat events that cannot confirm, log reattach and completion
+   key and pointer selection events that cancel confirmation, and a
+   synthetic repeat event sent to the same handler if QtTest cannot generate
+   auto-repeat. Cover log reattach and completion
    via key and pointer, both Queue states, scope and Queue hints, message
    contrast, and the 720-logical-pixel case with the final tab visible
    and long Details scrollable by keyboard. Run the QML check. Preserve
@@ -147,9 +161,13 @@ named functions and controls if line numbers move.
 5. **Document the verified workflow.** In `bin/nixarchy-pkg-keys:47` and
    the Apply and Options sections, add F2/F3 and explain build-log
    reopening. Update `docs/manual/applying.md`,
-   `docs/manual/packages.md`, `docs/manual/options.md` and
-   `docs/manual/the-menu.md` at their relevant workflow sections with
+   `docs/manual/packages.md`, `docs/manual/options.md`,
+   `docs/manual/the-menu.md` and `docs/manual/the-bar.md` at their relevant
+   workflow sections with
    the implemented hints, shortcuts and Home Manager blocker behavior.
+   For older nixarchy that cannot report a plan, explain that both panel
+   apply routes are unavailable while the queue is incomplete and describe
+   updating nixarchy or running nixarchy-apply directly in a terminal.
    Run `bin/nixarchy-pkg-keys --print` and compare the new manual and keys
    against the UI. Diff check and validate with the commands below.
 
