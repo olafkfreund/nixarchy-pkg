@@ -672,6 +672,15 @@ FocusScope {
 
       Text {
         width: parent.width
+        text: "Writes to " + root.scope + " \u00b7 " + root.scopeFile
+        textFormat: Text.PlainText
+        font.family: root.fontFamily
+        font.pixelSize: Style.font.title
+        color: root.dim
+      }
+
+      Text {
+        width: parent.width
         visible: (root.option.type || "").length > 0
         text: root.option.type || ""
         textFormat: Text.PlainText

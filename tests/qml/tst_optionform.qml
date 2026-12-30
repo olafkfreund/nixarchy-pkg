@@ -836,6 +836,15 @@ TestCase {
     compare(form.error, "")
     compare(writeProc().command.slice(-2).join(" "), "users.users.alice.shell true")
   }
+  function test_unset_option_names_where_it_will_be_written_data() {
+    return [{ tag: "system", says: "Writes to system \u00b7 apps.nix" }, { tag: "user", says: "Writes to user \u00b7 home.nix" }]
+  }
+  function test_unset_option_names_where_it_will_be_written(data) {
+    form.begin({ path: "p.q", scope: data.tag })
+    describeProc().deliver(JSON.stringify({ ok: true, path: "p.q", scope: data.tag, widget: "boolean", current: { state: "absent" } }))
+    wait(20)
+    compare(walk(form, function (o) { return o.text === data.says && o.visible }).length, 1)
+  }
   function test_form_names_the_scopes_file() {
     form.begin({ path: "p.q", scope: "user" })
     describeProc().deliver(JSON.stringify({ ok: true, path: "p.q", scope: "user", widget: "boolean", current: { state: "set", value: "true" } }))

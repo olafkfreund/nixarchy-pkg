@@ -492,6 +492,7 @@ Item {
           }
           visible: !pkg.showingLog && !root.keysOpen && pkg.detailText === ""
           model: pkg
+          typing: search.activeFocus
           maxHeight: surface.height - surface.padding * 2 - search.height
           onRequestActivate: root.activateRow()
           onRequestDetails: root.showDetails()

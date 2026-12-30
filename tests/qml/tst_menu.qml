@@ -360,6 +360,62 @@ TestCase {
     mouseClick(row)
     compare(pkg._writer.command.slice(1), ["pkg", "add", "--scope", "system", "q"])
   }
+  function hint() { return findChild(keys, "contextHint").text }
+  function sent() { return pkg._writer.running ? pkg._writer.command.slice(1).join(" ") : "" }
+
+  // Each key a hint names, pressed for real.
+  function test_hinted_keys_do_what_they_say_data() {
+    var tool = { flakeDir: "/f", flakeFound: true, flakes: [{ name: "tool", url: "path:/tool", locked: true, mine: true, inspectable: true, flake: true }] }
+    return [
+      { tag: "app", tab: 0, state: { apps: [{ id: "a", enabled: false }] }, says: "Return Turn on", key: Qt.Key_Return, sends: "toggle app a" },
+      { tag: "service", tab: 1, state: { services: [{ id: "s", enabled: true }] }, says: "Return Turn off", key: Qt.Key_Return, sends: "toggle service s" },
+      { tag: "selection", tab: 2, state: { packages: [{ attr: "git", scope: "system" }] }, says: "Return Remove", key: Qt.Key_Return, sends: "pkg remove --scope system git" },
+      { tag: "option", tab: 3, state: { options: [{ path: "a.b", scope: "system" }] }, says: "Space Remove", key: Qt.Key_Space, sends: "opt remove --scope system a.b" },
+      { tag: "draft", tab: 4, state: { drafts: [{ name: "d" }] }, says: "Return Mark as reviewed", key: Qt.Key_Return, sends: "draft undraft d" },
+      { tag: "flake remove", tab: 5, cursor: 1, twice: true, state: tool, says: "Space Remove", key: Qt.Key_Space, sends: "flake remove tool" },
+      { tag: "flake update", tab: 5, cursor: 1, twice: true, state: tool, says: "U Update", key: Qt.Key_U, sends: "flake update tool" }
+    ]
+  }
+  function test_hinted_keys_do_what_they_say(d) {
+    fresh()
+    pkg.setTab(d.tab); pkg.state = d.state; pkg.cursor = d.cursor || 0
+    keys.forceActiveFocus(); search.focus = false
+    wait(30)
+    verify(hint().includes(d.says), hint())
+    keyClick(d.key)
+    if (d.twice) keyClick(d.key)
+    compare(sent(), d.sends)
+  }
+  function test_hinted_edit_inspect_and_channel_keys() {
+    fresh()
+    pkg.setTab(3); pkg.state = { options: [{ path: "a.b", scope: "system" }] }
+    keys.forceActiveFocus(); wait(30)
+    verify(hint().includes("Return Edit"))
+    keyClick(Qt.Key_Return)
+    verify(form.open)
+    fresh()
+    pkg.setTab(5); search.text = "path:/x"; search.forceActiveFocus(); wait(30)
+    compare(hint(), "Return Inspect")
+    keyClick(Qt.Key_Return)
+    compare(pkg._inspector.command.slice(1), ["flake", "show", "path:/x"])
+    fresh()
+    pkg.setTab(2); pkg.query = "g"; pkg.state = { channel: "stable" }; pkg.results = [{ name: "git" }]
+    keys.forceActiveFocus(); wait(30)
+    verify(hint().includes("Shift+Return From unstable"))
+    keyClick(Qt.Key_Return, Qt.ShiftModifier); keyClick(Qt.Key_Return, Qt.ShiftModifier)
+    compare(sent(), "pkg add --scope system --unstable git")
+  }
+  function test_stale_index_line_names_working_keys() {
+    fresh()
+    pkg.setTab(2); search.text = "git"; search.forceActiveFocus()
+    pkg.indexStale = true
+    try {
+      var line = findChild(keys, "scopeStatus")
+      verify(line.text.includes("Esc, then R rebuilds it"), line.text)
+      keyClick(Qt.Key_Escape); keyClick(Qt.Key_R)
+      verify(pkg.reindexing)
+    } finally { pkg.indexStale = false; pkg._reindexer.running = false; pkg.reindexing = false }
+  }
   function test_x_ctrl_return_acts_as_return_elsewhere() {
     fresh()
     keyClick(Qt.Key_Return, Qt.ControlModifier)
