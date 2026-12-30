@@ -148,13 +148,22 @@ Revert the PR. No file format or stored state changes.
 - Step 1: the second press also stops counting when another message replaces the reason.
 - Step 3: with a reference typed on Flakes, the hint also names Space and U for the selected input, because both still work.
 - Step 3: Queue hides its check keys while a check or an apply runs.
+- Step 1: the virtual machine showed that nixarchy's writer refuses the bare package of an app. The owner approved showing the app instead, and the approval commit changed the plan.
 
 ## Evidence
 
-- 1: `tst_pkgmodel.qml, tst_menu.qml` → 104 and 58 pass; before the change 9 and 5 of the new cases failed
-- 2: `tst_card.qml` → 87 pass; the new cases failed before the change
-- 3: `tst_card.qml, tst_menu.qml, tst_optionform.qml` → 87, 58 and 68 pass; the new cases failed before the change
+- 1: `tst_pkgmodel.qml, tst_menu.qml` → 106 and 59 pass; the new cases failed before the change
+- 2: `tst_card.qml` → 88 pass; the new cases failed before the change
+- 3: `tst_card.qml, tst_menu.qml, tst_optionform.qml` → 88, 59 and 68 pass; the new cases failed before the change
 - 4: `bin/nixarchy-pkg-keys --print` → shows the two-press rule and ten seconds
+- 5: `every tab in a nixarchy-desktop virtual machine, keyboard only` → Flexoki Light and Gruvbox, text size 12 and 16, 32 screenshots, nothing overlaps; images 05 and 06 replaced
+- O1: `google-chrome and cypress in the virtual machine` → Chrome explains, then opens in Apps with nothing written; cypress explains, and its second press is tested in `tst_menu.qml`
+- O2: `search vlc in the virtual machine` → `■` on the selected vlc only
+- O3: `tst_card.qml, tst_menu.qml` → every row of the hint table, and each named key pressed
+- O4: `tst_optionform.qml` → both scopes; seen for the system scope in the virtual machine
+- O5: `tst_card.qml` → pass; seen in the virtual machine
+- O6: `tst_card.qml` → pass; the declare row seen in the virtual machine
+- O7: `tst_card.qml, tst_menu.qml` → pass; not seen in the virtual machine, whose index was fresh
 
 ## Review triage
 

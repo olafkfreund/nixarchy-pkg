@@ -31,7 +31,7 @@ open a <code>.nix</code> file to find out. Every screenshot below is the real
 menu on a real laptop, driven from the keyboard.</p>
 
 <section class="scene">
-  <a href="img/06-packages-search.png"><img src="img/06-packages-search.png" width="1100" height="842" loading="lazy"
+  <a href="img/06-packages-search.png"><img src="img/06-packages-search.png" width="921" height="624" loading="lazy"
        alt="The Selection tab with lazygit typed in the search field; lazygit is the first result, above yaziPlugins.lazygit and vimPlugins.lazygit-nvim"></a>
   <div>
     <div class="step">1 · Find it</div>
@@ -44,7 +44,7 @@ menu on a real laptop, driven from the keyboard.</p>
 </section>
 
 <section class="scene">
-  <a href="img/05-packages-unfree.png"><img src="img/05-packages-unfree.png" width="1100" height="842" loading="lazy"
+  <a href="img/05-packages-unfree.png"><img src="img/05-packages-unfree.png" width="921" height="624" loading="lazy"
        alt="A search for google-chrome: one row, flagged unfree and in Apps"></a>
   <div>
     <div class="step">2 · Know what you're adding</div>
