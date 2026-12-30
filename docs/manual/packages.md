@@ -4,7 +4,7 @@ title: Packages
 
 # Packages
 
-The third tab is called **Selection**, and the name is load-bearing. Read the
+One tab is called **Selection**, and the name is load-bearing. Read the
 next two paragraphs even if you skip the rest of this page.
 
 ## It lists a selection, not your machine

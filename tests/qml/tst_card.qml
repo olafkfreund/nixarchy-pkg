@@ -49,19 +49,21 @@ TestCase {
   // A QtObject, so a test can set tab and cursor and Card sees it change.
   QtObject {
     id: fakeModel
-    property var tabs: ["Apps", "Services", "Selection", "Options", "Drafts", "Flakes", "Queue"]
-    property int tab: 0
+    property var tabs: ["Find", "Apps", "Services", "Selection", "Options", "Drafts", "Flakes", "Queue"]
+    property string tabName: "Apps"
+    property int tab: tabs.indexOf(tabName)
     property int cursor: 0
     property int count: 3
     function rows() { return theRows }
+    function viewOf(row) { return row && row.view || tabName }
     function rowAt(i) { return (i >= 0 && i < theRows.length) ? theRows[i] : null }
     property bool busy: false
     property bool reindexing: false
     property string selCount: "2"
     property string queueCount: "?"
-    function tabCount(i) { return i === 2 ? selCount : i === 6 ? queueCount : "" }
+    function tabCount(i) { return tabs[i] === "Selection" ? selCount : tabs[i] === "Queue" ? queueCount : "" }
     property bool inspecting: false
-    property bool flakeTab: tab === 5
+    property bool flakeTab: tabName === "Flakes"
     property string query: ""
     property bool searching: query.trim().length > 0
     property bool searchLoading: false
@@ -78,7 +80,7 @@ TestCase {
     property string optionsStatus: ""
     property bool optionsError: false
     property var userScope: ({ available: false, reason: "Home Manager part is missing" })
-    function indexLine(now) { return "index built 14 days ago \u2014 r to rebuild \u2014 nixpkgs and 4 more changed" }
+    function indexLine(now, typing) { return "index built 14 days ago \u2014 " + (typing ? "\u2193 then " : "") + "r to rebuild \u2014 nixpkgs and 4 more changed" }
     property bool neverApplied: false
     property var state: ({})
     property var inspected: null
@@ -91,7 +93,7 @@ TestCase {
 
   function test_user_badge_and_disabled_reason() {
     compare(card.tagsOf({ attr: "git", scope: "user", flags: [] }), ["user"])
-    fakeModel.tab = 2
+    fakeModel.tabName = "Selection"
     theRows = [{ attr: "git", scope: "user" }]
     compare(card.previewText, "Home Manager part is missing")
   }
@@ -142,7 +144,7 @@ TestCase {
   function init() {
     theRows = appRows
     fakeModel.count = 3
-    fakeModel.tab = 0
+    fakeModel.tabName = "Apps"
     fakeModel.cursor = 0
     fakeModel.busy = false
     fakeModel.reindexing = false
@@ -169,7 +171,7 @@ TestCase {
         { kind: "opt", name: "x.z", summary: "Scaffold option", type: "string",
           set: false, current: "x.z = ;" }
       ]
-      fakeModel.tab = 3
+      fakeModel.tabName = "Options"
       fakeModel.count = 2
       var lv = find(card, "QQuickListView")
       tryCompare(lv, "count", 2)
@@ -211,7 +213,7 @@ TestCase {
   function useRows(rows, tab) {
     theRows = rows
     fakeModel.count = rows.length
-    fakeModel.tab = tab
+    fakeModel.tabName = tab
     tryCompare(find(card, "QQuickListView"), "count", rows.length)
   }
 
@@ -260,16 +262,16 @@ TestCase {
 
   function test_sections_on_catalogue_tabs_only() {
     var lv = find(card, "QQuickListView")
-    fakeModel.tab = 0
+    fakeModel.tabName = "Apps"
     tryCompare(lv, "count", 3)
     wait(50)
     compare(headers(lv), 2, "Alpha and Beta, once each")
     // The real model hands the list a new array on every tab change; the
     // fake's rows() reads theRows, so reassign it to match.
-    fakeModel.tab = 2; theRows = theRows.slice()
+    fakeModel.tabName = "Selection"; theRows = theRows.slice()
     wait(50)
     compare(headers(lv), 0, "no headers on the Selection tab")
-    fakeModel.tab = 0; theRows = theRows.slice()
+    fakeModel.tabName = "Apps"; theRows = theRows.slice()
     wait(50)
     compare(headers(lv), 2, "and they come back")
   }
@@ -339,7 +341,7 @@ TestCase {
 
   function test_summary_fits_with_and_without_icons() {
     var lv = find(card, "QQuickListView")
-    fakeModel.tab = 0
+    fakeModel.tabName = "Apps"
     checkSummaries()
     var img = find(lv.itemAtIndex(0), "QQuickImage")
     verify(img.visible, "tab 0 must reserve the icon column")
@@ -347,7 +349,7 @@ TestCase {
     // A missing icon must not be requested at all: image://icon/ answers
     // with a checkerboard that reports itself Ready.
     compare(find(lv.itemAtIndex(1), "QQuickImage").source.toString(), "")
-    fakeModel.tab = 2
+    fakeModel.tabName = "Selection"
     checkSummaries()
     verify(!find(lv.itemAtIndex(0), "QQuickImage").visible,
            "tab 2 must not reserve the icon column")
@@ -392,7 +394,7 @@ TestCase {
   function test_preview_hidden_without_text() {
     failOnWarning(/Binding loop detected/)
     var pane = byName(card, "preview")
-    fakeModel.tab = 2
+    fakeModel.tabName = "Selection"
     fakeModel.cursor = 2
     tryCompare(pane, "visible", false)
   }
@@ -400,13 +402,13 @@ TestCase {
   function test_selection_tab_has_no_binding_loop() {
     failOnWarning(/Binding loop detected/)
     var scope = byName(card, "scope")
-    fakeModel.tab = 2
+    fakeModel.tabName = "Selection"
     verify(scope.height > 0)
     win.width = 300; wait(0)
     var narrow = scope.height
     win.width = 800; wait(0)
     verify(narrow > scope.height, "the line wraps at 300 px")
-    fakeModel.tab = 0
+    fakeModel.tabName = "Apps"
     compare(scope.height, 0)
   }
 
@@ -435,14 +437,14 @@ TestCase {
 
   function test_tab_hover() {
     var tabs = find(card, "QQuickRow")
-    var item = tabs.children[1]
+    var item = tabs.children[2]
     var text = null
     for (var i = 0; i < item.children.length; i++)
       if (item.children[i].hasOwnProperty("text")) { text = item.children[i]; break }
     var p = centreOf(item)
     mouseMove(win.contentItem, p.x, p.y)
     verify(Qt.colorEqual(text.color, card.fg))
-    compare(fakeModel.tab, 0)
+    compare(fakeModel.tabName, "Apps")
   }
 
   function test_busy_rule_moves() {
@@ -514,10 +516,10 @@ TestCase {
   }
 
   function test_tab_labels_carry_counts() {
-    compare(tabLabel(2).text, "Selection 2")
-    compare(tabLabel(6).text, "Queue ?")
-    compare(tabLabel(0).text, "Apps")
-    var sel = tabLabel(2), q = tabLabel(6)
+    compare(tabLabel(3).text, "Selection 2")
+    compare(tabLabel(7).text, "Queue ?")
+    compare(tabLabel(0).text, "Find")
+    var sel = tabLabel(3), q = tabLabel(7)
     fakeModel.selCount = "5"
     fakeModel.queueCount = ""
     compare(sel.text, "Selection 5")
@@ -528,14 +530,14 @@ TestCase {
     win.width = 380
     var h = byName(card, "header")
     tryVerify(function () { return h.contentWidth > h.width })
-    fakeModel.tab = 6
+    fakeModel.tabName = "Queue"
     tryCompare(h, "contentX", h.contentWidth - h.width)
-    fakeModel.tab = 0
+    fakeModel.tabName = "Find"
     tryCompare(h, "contentX", 0)
   }
 
   function test_context_status_and_message_colors() {
-    fakeModel.tab = 2
+    fakeModel.tabName = "Selection"
     fakeModel.query = "ripgrep"
     theRows = [{ kind: "pkg", name: "ripgrep", scope: "system" }]
     tryCompare(byName(card, "contextHint"), "text", "Return Queue for system")
@@ -543,7 +545,7 @@ TestCase {
     fakeModel.userScope = { available: true, note: "First apply claims home.nix" }
     verify(byName(card, "contextHint").text.includes("Ctrl+Return Queue for user"))
     compare(byName(card, "scopeStatus").text, "First apply claims home.nix")
-    fakeModel.tab = 6
+    fakeModel.tabName = "Queue"
     fakeModel.queueTab = true
     verify(byName(card, "contextHint").text.includes("C Check"))
     fakeModel.homeIssue = { status: "unknown", reason: "No answer" }
@@ -573,7 +575,7 @@ TestCase {
   function test_flake_head_only_shows_hint() {
     var savedRows = theRows
     try {
-      fakeModel.tab = 5
+      fakeModel.tabName = "Flakes"
       fakeModel.query = "github:owner/repo"
       theRows = [{ kind: "head", label: "flake: /f" }]
       var hint = byName(card, "emptyHint")
@@ -584,7 +586,7 @@ TestCase {
     } finally {
       fakeModel.inspecting = false
       fakeModel.query = ""
-      fakeModel.tab = 0
+      fakeModel.tabName = "Apps"
       theRows = savedRows
     }
   }
@@ -617,7 +619,7 @@ TestCase {
       realModel.checkResult = null
       realModel.checkRunning = false
       realModel.inspected = null
-      realModel.setTab(0)
+      realModel.showTab("Apps")
       realModel._reader.deliver(st(n, -1))
       tryCompare(realList(), "count", n)
       body()
@@ -626,7 +628,7 @@ TestCase {
       realModel.checkResult = null
       realModel.checkRunning = false
       realModel.pendingData = null
-      realModel.setTab(0)
+      realModel.showTab("Apps")
       realCard.visible = false
     }
   }
@@ -682,7 +684,7 @@ TestCase {
   }
 
   function queueSetup() {
-    realModel.setTab(6)
+    realModel.showTab("Queue")
     realModel._pending.deliver(pend({ changes: changes3() }))
     wait(50)
   }
@@ -718,7 +720,7 @@ TestCase {
 
   function test_real_naming_shrinks_flakes() {
     withReal(6, function () {
-      realModel.setTab(5)
+      realModel.showTab("Flakes")
       realModel.inspected = { ref: "github:o/r", ok: true, nixosModules: ["a", "b", "c"] }
       realModel.cursor = realModel.count - 1
       verify(realModel.cursor >= 2)
@@ -756,8 +758,8 @@ TestCase {
   function test_real_tab_change_resets() {
     withReal(6, function () {
       realModel.cursor = 3
-      realModel.setTab(1)
-      realModel.setTab(0)
+      realModel.showTab("Services")
+      realModel.showTab("Apps")
       compare(realModel.cursor, 0)
       compare(realList().currentIndex, 0)
     })
@@ -836,7 +838,7 @@ TestCase {
   }
 
   function test_selection_rows_draw_a_channel_tag() {
-    useRows(selRows, 2)
+    useRows(selRows, "Selection")
     var lv = find(card, "QQuickListView")
     compare(tagsIn(lv.itemAtIndex(0)).map(t => t.text), ["default"])
     compare(tagsIn(lv.itemAtIndex(1)).map(t => t.text), ["other"])
@@ -845,7 +847,7 @@ TestCase {
   }
 
   function test_version_leads_the_second_column() {
-    useRows(selRows, 2)
+    useRows(selRows, "Selection")
     var lv = find(card, "QQuickListView")
     function second(i) {
       var ts = elidables(lv.itemAtIndex(i), [])
@@ -859,7 +861,7 @@ TestCase {
 
   function test_search_row_shows_its_version() {
     failOnWarning(/Binding loop detected/)
-    useRows(versionedSearch, 2)
+    useRows(versionedSearch, "Selection")
     var pane = byName(card, "preview")
     var lv = find(card, "QQuickListView")
     for (var width of [800, 700]) {
@@ -875,7 +877,7 @@ TestCase {
   }
 
   function test_channel_tag_tones() {
-    useRows(selRows, 2)
+    useRows(selRows, "Selection")
     var lv = find(card, "QQuickListView")
     var other = tagsIn(lv.itemAtIndex(1))[0]
     var steam = tagsIn(lv.itemAtIndex(2))
@@ -888,7 +890,7 @@ TestCase {
   }
 
   function test_insecure_tag_is_urgent() {
-    useRows(selRows, 2)
+    useRows(selRows, "Selection")
     var lv = find(card, "QQuickListView")
     var sel = tagsIn(lv.itemAtIndex(6))
     var srch = tagsIn(lv.itemAtIndex(7))
@@ -900,7 +902,7 @@ TestCase {
 
   function test_selection_summary_fits_at_800_and_700() {
     failOnWarning(/Binding loop detected/)
-    useRows(selRows, 2)
+    useRows(selRows, "Selection")
     var lv = find(card, "QQuickListView")
     for (var width of [800, 700]) {
       win.width = width
@@ -919,10 +921,10 @@ TestCase {
   }
 
   function test_search_row_on_selection_has_no_channel_tag() {
-    useRows(selRows, 2)
+    useRows(selRows, "Selection")
     var lv = find(card, "QQuickListView")
     compare(tagsIn(lv.itemAtIndex(4)).map(t => t.text), ["unfree"])
-    useRows(appRows, 0)
+    useRows(appRows, "Apps")
     compare(tagsIn(lv.itemAtIndex(0)).map(t => t.text), ["unfree", "in Apps"])
     compare(tagsIn(lv.itemAtIndex(1)).map(t => t.text), ["unfree"])
     compare(tagsIn(lv.itemAtIndex(2)).length, 0)
@@ -934,7 +936,7 @@ TestCase {
   function test_search_marks_selected_packages() {
     fakeModel.query = "x"
     fakeModel.state = { packages: [{ attr: "git", scope: "system" }, { attr: "vlc", scope: "user" }] }
-    useRows([{ kind: "pkg", name: "git" }, { kind: "pkg", name: "vlc" }, { kind: "pkg", name: "constructor" }], 2)
+    useRows([{ kind: "pkg", name: "git" }, { kind: "pkg", name: "vlc" }, { kind: "pkg", name: "constructor" }], "Selection")
     compare([glyphOf(0), glyphOf(1), glyphOf(2)], ["\u25a0", "\u25a0", "\u00b7"])
   }
 
@@ -950,7 +952,7 @@ TestCase {
     compare([lastText(0), lastText(1), lastText(2)], ["", "Needs the module", "Ships free cores, not unfree ones"])
     compare(tagsIn(lv.itemAtIndex(2)).length, 0)
     fakeModel.query = "x"
-    useRows([{ kind: "pkg", name: "google-chrome", flags: ["unfree", "curated:chrome"] }], 2)
+    useRows([{ kind: "pkg", name: "google-chrome", flags: ["unfree", "curated:chrome"] }], "Selection")
     var tags = tagsIn(lv.itemAtIndex(0))
     compare(tags.map(t => t.text), ["unfree", "in Apps"])
     tags.forEach(t => verify(Qt.colorEqual(t.color, Commons.Color.accent)))
@@ -965,7 +967,7 @@ TestCase {
   }
 
   function test_flake_notes_recede_and_declare_stands_out() {
-    useRows([{ kind: "head", label: "h" }, { kind: "note", label: "n" }, { kind: "declare", label: "d" }], 5)
+    useRows([{ kind: "head", label: "h" }, { kind: "note", label: "n" }, { kind: "declare", label: "d" }], "Flakes")
     var lv = find(card, "QQuickListView")
     function color(i) { return elidables(lv.itemAtIndex(i), [])[1].color }  // [0] is the marker
     compare(String(color(1)), String(card.dim)); compare(String(color(2)), String(Commons.Color.accent))
@@ -978,48 +980,54 @@ TestCase {
   function test_hint_names_the_keys_that_work_data() {
     var yes = { available: true, reason: "" }
     return [
-      { tag: "app off", tab: 0, row: { id: "a", enabled: false }, list: "Return Turn on" },
-      { tag: "service on", tab: 1, row: { id: "a", enabled: true }, list: "Return Turn off" },
-      { tag: "settings", tab: 0, row: { id: "a.settings", enabled: false, settings: true }, list: "" },
-      { tag: "selection", tab: 2, row: { attr: "git", scope: "system" }, list: "Return Remove" },
-      { tag: "selection user", tab: 2, user: yes, row: { attr: "git", scope: "user" }, list: "Return Remove" },
-      { tag: "selection user off", tab: 2, row: { attr: "git", scope: "user" }, list: "" },
-      { tag: "package", tab: 2, query: "g", row: { name: "git", scope: "system" }, list: "Return Queue for system" },
-      { tag: "package other channel", tab: 2, query: "g", user: yes, state: { channel: "unstable" }, row: { name: "git" },
+      { tag: "find app", tab: "Find", query: "g", row: { view: "Apps", id: "a", enabled: false }, list: "Return Turn on" },
+      { tag: "find service", tab: "Find", query: "g", row: { view: "Services", id: "a", enabled: true }, list: "Return Turn off" },
+      { tag: "find option", tab: "Find", query: "g", row: { view: "Options", name: "a.b", type: "boolean" }, list: "Return Edit" },
+      { tag: "find package", tab: "Find", query: "g", user: yes, state: { channel: "unstable" }, row: { view: "Selection", name: "git" },
         list: "Return Queue for system   Ctrl+Return Queue for user   Shift+Return From stable (separate download)" },
-      { tag: "package from stable", tab: 2, query: "g", state: { channel: "stable" }, row: { name: "git" },
+      { tag: "find package in Apps", tab: "Find", query: "g", row: { view: "Selection", name: "git", flags: ["curated:git"] }, list: "Return Show in Apps" },
+      { tag: "app off", tab: "Apps", row: { id: "a", enabled: false }, list: "Return Turn on" },
+      { tag: "service on", tab: "Services", row: { id: "a", enabled: true }, list: "Return Turn off" },
+      { tag: "settings", tab: "Apps", row: { id: "a.settings", enabled: false, settings: true }, list: "" },
+      { tag: "selection", tab: "Selection", row: { attr: "git", scope: "system" }, list: "Return Remove" },
+      { tag: "selection user", tab: "Selection", user: yes, row: { attr: "git", scope: "user" }, list: "Return Remove" },
+      { tag: "selection user off", tab: "Selection", row: { attr: "git", scope: "user" }, list: "" },
+      { tag: "package", tab: "Selection", query: "g", row: { name: "git", scope: "system" }, list: "Return Queue for system" },
+      { tag: "package other channel", tab: "Selection", query: "g", user: yes, state: { channel: "unstable" }, row: { name: "git" },
+        list: "Return Queue for system   Ctrl+Return Queue for user   Shift+Return From stable (separate download)" },
+      { tag: "package from stable", tab: "Selection", query: "g", state: { channel: "stable" }, row: { name: "git" },
         list: "Return Queue for system   Shift+Return From unstable (separate download)" },
-      { tag: "package in Apps", tab: 2, query: "g", user: yes, state: { channel: "stable" }, row: { name: "git", flags: ["unfree", "curated:git"] }, list: "Return Show in Apps" },
-      { tag: "no results", tab: 2, query: "g", list: "" },
-      { tag: "option search", tab: 3, query: "g", row: { name: "a.b", type: "boolean" }, list: "Return Edit" },
-      { tag: "option", tab: 3, row: { path: "a.b", scope: "system" }, list: "Return Edit   Space Remove", field: "Return Edit" },
-      { tag: "option user off", tab: 3, row: { path: "a.b", scope: "user" }, list: "" },
-      { tag: "draft", tab: 4, row: { name: "d" }, list: "Return Mark as reviewed" },
-      { tag: "flake typed", tab: 5, query: "path:/x", list: "Return Inspect" },
-      { tag: "flake typed, list", tab: 5, query: "path:/x", row: { kind: "declared", mine: true, locked: true, flake: true, inspectable: true },
+      { tag: "package in Apps", tab: "Selection", query: "g", user: yes, state: { channel: "stable" }, row: { name: "git", flags: ["unfree", "curated:git"] }, list: "Return Show in Apps" },
+      { tag: "no results", tab: "Selection", query: "g", list: "" },
+      { tag: "option search", tab: "Options", query: "g", row: { name: "a.b", type: "boolean" }, list: "Return Edit" },
+      { tag: "option", tab: "Options", row: { path: "a.b", scope: "system" }, list: "Return Edit   Space Remove", field: "Return Edit" },
+      { tag: "option user off", tab: "Options", row: { path: "a.b", scope: "user" }, list: "" },
+      { tag: "draft", tab: "Drafts", row: { name: "d" }, list: "Return Mark as reviewed" },
+      { tag: "flake typed", tab: "Flakes", query: "path:/x", list: "Return Inspect" },
+      { tag: "flake typed, list", tab: "Flakes", query: "path:/x", row: { kind: "declared", mine: true, locked: true, flake: true, inspectable: true },
         list: "Return Inspect   Space Remove   U Update", field: "Return Inspect" },
-      { tag: "queue checking", tab: 6, checking: true, row: { kind: "note", path: null, detail: "" }, list: "" },
-      { tag: "queue applying", tab: 6, applying: true, list: "" },
-      { tag: "flake mine", tab: 5, row: { kind: "declared", mine: true, locked: true, flake: true, inspectable: true },
+      { tag: "queue checking", tab: "Queue", checking: true, row: { kind: "note", path: null, detail: "" }, list: "" },
+      { tag: "queue applying", tab: "Queue", applying: true, list: "" },
+      { tag: "flake mine", tab: "Flakes", row: { kind: "declared", mine: true, locked: true, flake: true, inspectable: true },
         list: "Return Inspect   Space Remove   U Update", field: "Return Inspect" },
-      { tag: "flake not mine", tab: 5, row: { kind: "declared", mine: false, locked: true, flake: true, inspectable: true },
+      { tag: "flake not mine", tab: "Flakes", row: { kind: "declared", mine: false, locked: true, flake: true, inspectable: true },
         list: "Return Inspect   U Update", field: "Return Inspect" },
-      { tag: "flake follows", tab: 5, row: { kind: "declared", mine: true, follows: "nixpkgs", locked: true }, list: "Space Remove", field: "" },
-      { tag: "flake unlocked source", tab: 5, row: { kind: "declared", mine: true, locked: false, flake: false }, list: "Space Remove", field: "" },
-      { tag: "flake not inspectable", tab: 5, row: { kind: "declared", mine: false, locked: true, inspectable: false }, list: "U Update", field: "" },
-      { tag: "flake head", tab: 5, row: { kind: "head" }, list: "" },
-      { tag: "flake note", tab: 5, row: { kind: "note" }, list: "" },
-      { tag: "module", tab: 5, query: "path:/x", inspected: { ok: true }, row: { kind: "module", name: "m" }, list: "Return Show how to use" },
-      { tag: "declare", tab: 5, query: "path:/x", inspected: { ok: true }, row: { kind: "declare" }, list: "Return Name it" },
-      { tag: "naming", tab: 5, query: "x", naming: true, inspected: { ok: true }, row: { kind: "note" }, list: "" },
-      { tag: "queue file", tab: 6, row: { kind: "change", path: "/f", detail: "d" }, list: "Return Open file   C Check   Shift+C Dry run", field: "Return Open file" },
-      { tag: "queue detail", tab: 6, row: { kind: "check", path: null, detail: "d" }, list: "Return Show details   C Check   Shift+C Dry run", field: "Return Show details" },
-      { tag: "queue note", tab: 6, row: { kind: "note", path: null, detail: "" }, list: "C Check   Shift+C Dry run", field: "" }
+      { tag: "flake follows", tab: "Flakes", row: { kind: "declared", mine: true, follows: "nixpkgs", locked: true }, list: "Space Remove", field: "" },
+      { tag: "flake unlocked source", tab: "Flakes", row: { kind: "declared", mine: true, locked: false, flake: false }, list: "Space Remove", field: "" },
+      { tag: "flake not inspectable", tab: "Flakes", row: { kind: "declared", mine: false, locked: true, inspectable: false }, list: "U Update", field: "" },
+      { tag: "flake head", tab: "Flakes", row: { kind: "head" }, list: "" },
+      { tag: "flake note", tab: "Flakes", row: { kind: "note" }, list: "" },
+      { tag: "module", tab: "Flakes", query: "path:/x", inspected: { ok: true }, row: { kind: "module", name: "m" }, list: "Return Show how to use" },
+      { tag: "declare", tab: "Flakes", query: "path:/x", inspected: { ok: true }, row: { kind: "declare" }, list: "Return Name it" },
+      { tag: "naming", tab: "Flakes", query: "x", naming: true, inspected: { ok: true }, row: { kind: "note" }, list: "" },
+      { tag: "queue file", tab: "Queue", row: { kind: "change", path: "/f", detail: "d" }, list: "Return Open file   C Check   Shift+C Dry run", field: "Return Open file" },
+      { tag: "queue detail", tab: "Queue", row: { kind: "check", path: null, detail: "d" }, list: "Return Show details   C Check   Shift+C Dry run", field: "Return Show details" },
+      { tag: "queue note", tab: "Queue", row: { kind: "note", path: null, detail: "" }, list: "C Check   Shift+C Dry run", field: "" }
     ]
   }
   function test_hint_names_the_keys_that_work(d) {
     fakeModel.query = d.query || ""
-    fakeModel.queueTab = d.tab === 6
+    fakeModel.queueTab = d.tab === "Queue"
     fakeModel.state = d.state || {}
     fakeModel.inspected = d.inspected || null
     fakeModel.naming = d.naming === true
@@ -1033,9 +1041,65 @@ TestCase {
     compare(hint.text, d.field !== undefined ? d.field : d.list)
   }
 
+  function test_find_draws_each_row_as_its_own_tab_does() {
+    fakeModel.query = "g"; fakeModel.state = { packages: [{ attr: "git" }] }
+    useRows([{ view: "Apps", section: "Apps", id: "git", label: "Git (Tool)", enabled: false, recommended: true, note: "unfree \u2014 note", line: "git.enable = true;" },
+             { view: "Options", section: "Options", kind: "opt", name: "git", type: "boolean", set: false, preview: "OPTION git" },
+             { view: "Selection", section: "Packages", kind: "pkg", name: "git", flags: ["unfree"], preview: "PACKAGE git" }], "Find")
+    var lv = find(card, "QQuickListView"), scope = byName(card, "scopeStatus")
+    tryVerify(function () {
+      var texts = Array.from(lv.contentItem.children).filter(k => k.visible).map(k => k.text)
+      return ["Apps", "Options", "Packages"].every(t => texts.filter(x => x === t).length === 1)
+    })
+    compare([0, 1, 2].map(i => find(lv.itemAtIndex(i), "QQuickImage").visible), [true, false, false])
+    compare(textOf(lv.itemAtIndex(1)), "\u25a1"); compare(textOf(lv.itemAtIndex(2)), "\u25a0", "only the package is in the selection")
+    compare(card.tagsOf(theRows[0]), ["recommended", "unfree"])
+    verify(card.previewText.includes("git.enable = true;")); compare(scope.text, "")
+    fakeModel.cursor = 1; compare(card.previewText, "OPTION git"); compare(scope.text, "")
+    fakeModel.cursor = 2; compare(card.previewText, "PACKAGE git"); verify(scope.text.includes("Home Manager part is missing"))
+  }
+  function test_footer_names_the_keys_of_whoever_has_the_keyboard() {
+    var h = byName(card, "hints")
+    fakeModel.tabName = "Find"
+    compare(h.text, "? keys   a apply   esc close")
+    card.typing = true
+    win.width = Math.ceil(h.implicitWidth / 0.355); wait(30)
+    const lines = h.lineCount
+    win.width = 800; wait(0)
+    compare(lines, 1, "the typing keys fit at large text")
+    compare(h.text, "\u2193 list   tab next   esc close")
+    verify(byName(card, "indexAge").text.includes("\u2193 then r to rebuild"))
+    fakeModel.query = "g"
+    compare(h.text, "\u2193 list   tab next   esc clear")
+    fakeModel.naming = true
+    compare(h.text, "\u2193 list   tab next   esc back")
+  }
+  function test_empty_find_says_what_to_type() {
+    useRows([], "Find")
+    var hint = byName(card, "emptyHint")
+    tryCompare(hint, "visible", true)
+    verify(["bluetooth", "Apps and Services", "Options", "Packages"].every(w => hint.text.includes(w)), hint.text)
+    fakeModel.query = "zzz"
+    verify(hint.text.startsWith("nothing matches"))
+  }
+  function test_find_says_what_is_missing() {
+    fakeModel.query = "g"
+    useRows([{ view: "Apps", section: "Apps", id: "git", label: "Git", enabled: false }], "Find")
+    var line = byName(card, "missingLine")
+    compare(line.visible, false)
+    try {
+      fakeModel.searchLoading = true
+      compare(line.text, "Searching options and packages\u2026"); compare(line.visible, true)
+      fakeModel.searchLoading = false; fakeModel.searchError = "no search index yet"
+      compare(line.text, "Options and packages are missing: no search index yet")
+      compare(byName(card, "contextHint").text, "Return Turn on")
+      fakeModel.tabName = "Selection"; compare(line.visible, false)
+    } finally { fakeModel.searchLoading = false; fakeModel.searchError = "" }
+  }
+
   function test_stale_index_warns_in_package_search_only() {
     fakeModel.query = "x"
-    useRows([{ kind: "pkg", name: "git" }], 2)
+    useRows([{ kind: "pkg", name: "git" }], "Selection")
     var line = byName(card, "scopeStatus")
     verify(!line.text.includes("Warnings"))
     fakeModel.indexStale = true
@@ -1045,13 +1109,13 @@ TestCase {
     verify(line.text.includes("Esc, then R rebuilds it."), line.text)
     fakeModel.index = { status: "missing" }
     verify(!line.text.includes("Warnings"))
-    fakeModel.index = null; fakeModel.tab = 0
+    fakeModel.index = null; fakeModel.tabName = "Apps"
     compare(line.text, "")
   }
 
   function test_bare_row_is_quiet() {
     failOnWarning(/.?/)
-    useRows(selRows, 2)
+    useRows(selRows, "Selection")
     var delegate = find(card, "QQuickListView").itemAtIndex(3)
     var ts = elidables(delegate, [])
     compare(ts[ts.length - 1].text, "")

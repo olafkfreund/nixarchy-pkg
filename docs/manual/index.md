@@ -13,7 +13,7 @@ point — it is why you can roll the change back, why the machine is
 reproducible, and why nothing drifts. It is also why "install ripgrep"
 stopped being one action and became two.
 
-This plugin is the first of those two, on screen. It searches nixpkgs, turns
+This plugin is the first of those two, on screen. It finds software whichever way NixOS offers it, turns
 curated apps and services on and off, sets NixOS options with a form built
 from each option's declared type, and shows you what is waiting. Then you
 press `a` and the second step happens.

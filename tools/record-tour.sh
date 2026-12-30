@@ -84,9 +84,13 @@ HOME_WS=""            # the workspace to put back when this is over
 # ever sent after typing. Flakes keeps the keyboard in its field whatever
 # happens, so it can only be the last scene.
 #
+# The menu opens on Find with the keyboard in the field, where Right moves a
+# caret, so each list starts by pressing Tab to reach Apps and its list.
+#
 # The story: I want lazygit, I do not know if it is in nixpkgs, and I do not
 # want to open an editor.
-readonly SCENES=$'3\tApps, the catalogue as it opens\t
+readonly SCENES=$'4\tFind, lazygit typed as it opens\tt:lazygit s:2.5
+3\tApps, the catalogue\tk:escape s:1.2 k:tab
 4\tServices, one turned on\tk:right k:down*2 k:return
 3\tSelection, the service waiting there\tk:right
 13\tlazygit, found in nixpkgs and queued\tt:/ k:backspace t:lazygit s:2.5 k:return s:3.0
@@ -101,7 +105,9 @@ readonly SCENES=$'3\tApps, the catalogue as it opens\t
 # from a fresh shell, because two surfaces here can only come last: Flakes
 # keeps the keyboard in its field (above), and the option form may still eat
 # every Escape (above, again) -- so each form shot is a pass of its own.
-readonly STILLS_TABS=$'01-apps.png\tApps, as it opens\t
+readonly STILLS_TABS=$'00-find.png\tFind, everything at once\tt:lazygit s:2.5
+18-find-app.png\tFind, an app above its package\tk:escape s:1.2 t:google-chrome s:2.5
+01-apps.png\tApps\tk:escape s:1.2 k:tab
 02-apps-filter.png\tApps, filtered\tt:/ k:backspace t:term s:1.0
 03-services.png\tServices\tk:escape s:1.2 k:right
 04-packages-empty.png\tSelection, empty\tk:right
@@ -110,13 +116,13 @@ readonly STILLS_TABS=$'01-apps.png\tApps, as it opens\t
 07-options-search.png\tOptions, searched\tk:escape s:1.2 k:right t:/ k:backspace t:tailscale s:2.0
 12-drafts.png\tDrafts\tk:escape s:1.2 k:right
 10-keys.png\tthe key sheet\tt:? s:1.0'
-readonly STILLS_FORM_BOOL=$'08-option-form-boolean.png\tthe form, a boolean\tk:right*3 t:/ k:backspace t:services.tailscale.enable s:2.0 k:return s:1.0'
-readonly STILLS_FORM_SCAFFOLD=$'09-option-form-scaffold.png\tthe form, a scaffold\tk:right*3 t:/ k:backspace t:services.tailscale.extraUpFlags s:2.0 k:return s:1.0'
+readonly STILLS_FORM_BOOL=$'08-option-form-boolean.png\tthe form, a boolean\tk:tab k:right*3 t:/ k:backspace t:services.tailscale.enable s:2.0 k:return s:1.0'
+readonly STILLS_FORM_SCAFFOLD=$'09-option-form-scaffold.png\tthe form, a scaffold\tk:tab k:right*3 t:/ k:backspace t:services.tailscale.extraUpFlags s:2.0 k:return s:1.0'
 # The inspection is a network fetch the first time, hence the long wait.
 # `declare` is always the last row (PkgModel.qml:132), and PageDown clamps.
 # Return on the `declare` row starts naming (PkgModel.qml:358); in naming,
 # Return would DECLARE the input, so the only key sent there is Escape.
-readonly STILLS_FLAKES=$'13-flakes.png\tFlakes, a flake inspected\tk:right*5 t:github:nix-community/nixvim s:1.0 k:return s:8.0
+readonly STILLS_FLAKES=$'13-flakes.png\tFlakes, a flake inspected\tk:tab k:right*5 t:github:nix-community/nixvim s:1.0 k:return s:8.0
 14-flake-name-confirm.png\tFlakes, naming the input\tk:pagedown s:0.5 k:return s:1.0
 -\tcancel the naming\tk:escape'
 
@@ -125,7 +131,7 @@ readonly STILLS_FLAKES=$'13-flakes.png\tFlakes, a flake inspected\tk:right*5 t:g
 # Undo it afterwards: nixarchy-pkg pkg remove hello && nixarchy-pkg apply.
 # `a` once arms the apply and shows the confirm; the second applies
 # (Menu.qml:206-210, 317-322).
-readonly STILLS_APPLY=$'17-queued.png\thello, queued\tk:right*2 t:/ k:backspace t:hello s:2.5 k:return s:1.0
+readonly STILLS_APPLY=$'17-queued.png\thello, queued\tk:tab k:right*2 t:/ k:backspace t:hello s:2.5 k:return s:1.0
 -\thand the list the keyboard\tk:escape s:1.2
 15-apply-confirm.png\tapply, armed\tt:a s:0.8
 16-apply-log.png\tapply, the log at its end\tt:a s:240'
@@ -134,6 +140,7 @@ QUEUE_OK=""           # set by --apply-shots, whose job is to queue
 # ydotool speaks Linux keycodes, not keysyms.
 keycode() {
   case "$1" in
+    tab)    printf 15 ;;
     escape) printf 1 ;;   return) printf 28 ;;  slash) printf 53 ;;
     backspace) printf 14 ;; pagedown) printf 109 ;;
     space)  printf 57 ;;  up)     printf 103 ;; left)  printf 105 ;;

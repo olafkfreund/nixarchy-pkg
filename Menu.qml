@@ -43,8 +43,7 @@ Item {
   // `omarchy-shell shell summon nixarchy.pkg ...` and close() when hidden.
   // Summoned fresh every time. The model is a singleton and outlives this
   // menu, so without this it comes back holding the last search, on the last
-  // tab, with the keyboard still in the search box -- and the first `l` meant
-  // to change tab types an l into a stale query instead. The message is NOT
+  // tab. It opens on Find, ready to type. The message is NOT
   // cleared here: a result that landed while the menu was unloaded is shown
   // (close() clears it instead).
   function open(payloadJson) {
@@ -53,11 +52,17 @@ Item {
     search.text = ""
     pkg.host = root
     pkg.setQuery("")
-    pkg.setTab(0)
+    pkg.showTab("Find")
     pkg.detailText = ""
     root.opened = true
     pkg.refresh()
-    Qt.callLater(root.focusList)
+    Qt.callLater(root.focusTab)
+  }
+
+  // The keyboard goes where the current tab wants it.
+  function focusTab() {
+    if (pkg.typedTab) search.forceActiveFocus()
+    else root.focusList()
   }
 
   // Give the list the keyboard. forceActiveFocus() on a FocusScope hands
@@ -174,7 +179,7 @@ Item {
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
 
-    onVisibleChanged: if (visible) Qt.callLater(root.focusList)
+    onVisibleChanged: if (visible) Qt.callLater(root.focusTab)
 
     Rectangle {
       anchors.fill: parent
@@ -304,10 +309,9 @@ Item {
                 // and hand the keyboard back, or `?` and the single letters
                 // stay unreachable: they are all gated on the field NOT
                 // having it, and clearing the text never moved it before.
-                // Flakes is typed into, so there the field takes it back:
-                // its own handler let go before this key arrived (#117).
-                if (pkg.flakeTab) search.forceActiveFocus()
-                else root.focusList()
+                // Find and Flakes are typed into, so there the field takes it
+                // back: its own handler let go before this key arrived (#117).
+                root.focusTab()
               }
               else root.close()
               event.accepted = true; return
@@ -321,15 +325,15 @@ Item {
             case Qt.Key_Left:  if (!search.activeFocus) pkg.setTab(pkg.tab - 1); event.accepted = true; return
             case Qt.Key_Right: if (!search.activeFocus) pkg.setTab(pkg.tab + 1); event.accepted = true; return
             case Qt.Key_Tab:   pkg.setTab(pkg.tab + 1); event.accepted = true; return
-            case Qt.Key_Backtab: pkg.setTab(pkg.tab - 1); event.accepted = true; return
+            case Qt.Key_Backtab: pkg.setTab(pkg.tab - 1); if (pkg.tab === 0) root.focusTab(); event.accepted = true; return
             case Qt.Key_Return:
             case Qt.Key_Enter:
-              if (pkg.tab === 2 && pkg.searching && (event.modifiers & Qt.ControlModifier)) {
+              if (pkg.packageRow() && (event.modifiers & Qt.ControlModifier)) {
                 pkg.addInUserScope(); event.accepted = true; return
               }
               // SHIFT is the variant, the way SHIFT+A is the variant of `a`
               // below. Straight to the model rather than through
-              // activateRow(), which detours tab 3 into the option form --
+              // activateRow(), which detours an option into the option form --
               // a channel key hung there would inherit that detour, and
               // addFromOtherChannel refuses every tab but the search list
               // anyway. A letter could not do this job at all: the single
@@ -427,7 +431,7 @@ Item {
 
         // Which surface owns the keyboard is a property of the tab. Every
         // other tab is a list you move through, so the list holds it and
-        // `/` asks for it. Flakes is a thing you type a reference into, and
+        // `/` asks for it. Find is typed into. So is Flakes, a reference, and
         // a flakeref contains `/` -- so arriving without the field focused
         // means the first characters are read as tab-switching keys and the
         // slash inside the reference is what finally focuses the field.
@@ -435,8 +439,7 @@ Item {
           target: pkg
           function onTabChanged() {
             search.text = ""
-            if (pkg.flakeTab) search.forceActiveFocus()
-            else root.focusList()
+            root.focusTab()
           }
         }
 
@@ -448,7 +451,8 @@ Item {
           anchors { top: parent.top; left: parent.left; right: parent.right }
           placeholderText: pkg.naming ? "input name"
                          : pkg.flakeTab ? "github:owner/repo\u2026"
-                         : pkg.tab === 3 ? "search NixOS options\u2026"
+                         : pkg.tabName === "Find" ? "search apps, services, options and packages\u2026"
+                         : pkg.tabName === "Options" ? "search NixOS options\u2026"
                          : pkg.indexTab ? "search nixpkgs\u2026" : "filter\u2026"
           foreground: Commons.Color.menu.text
           onTextChanged: pkg.setQuery(text)
@@ -614,7 +618,7 @@ Item {
   function activateRow() {
     var row = pkg.rowAt(pkg.cursor)
     if (!row) return
-    if (pkg.tab === 3) {
+    if (pkg.viewOf(row) === "Options") {
       if (row.scope === "user" && !pkg.userScope.available) {
         pkg.reportError(pkg.userScope.reason)
         return

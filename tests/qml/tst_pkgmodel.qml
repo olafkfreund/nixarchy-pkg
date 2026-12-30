@@ -28,7 +28,7 @@ TestCase {
     m.indexStale = false
     m._applyTerm.running = false
     if (m.naming) m.cancelNaming()
-    m.setTab(0)
+    m.showTab("Apps")
     m.queued = -1
     m.pendingData = null
     m.queueError = ""
@@ -77,7 +77,7 @@ TestCase {
 
   function test_user_scope_package_identity_and_refusal() {
     m.state = { packages: [{ attr: "git", scope: "system" }, { attr: "git", scope: "user" }] }
-    m.setTab(2)
+    m.showTab("Selection")
     m.cursor = 1
     m.activate()
     compare(m.message, "user scope is not available yet")
@@ -88,7 +88,7 @@ TestCase {
   }
 
   function test_user_scope_add_key() {
-    m.setTab(2)
+    m.showTab("Selection")
     m.query = "git"
     m.results = [{ name: "git", scope: "system" }]
     m.addInUserScope()
@@ -204,6 +204,7 @@ TestCase {
     compare(m.indexLine(now), "index stale \u2014 r to rebuild")
     m.index = { status: "missing", builtAt: null, changed: null }
     compare(m.indexLine(now), "no search index \u2014 r to build it")
+    compare(m.indexLine(now, true), "no search index \u2014 \u2193 then r to build it", "in the field r is a letter")
     m.index = { status: "stale", builtAt: now / 1000 - 14 * 86400,
                 changed: ["nixpkgs"] }
     compare(m.indexLine(now), "index built 14 days ago \u2014 r to rebuild \u2014 nixpkgs changed")
@@ -259,7 +260,7 @@ TestCase {
     var abandoned = 0
     function onAbandoned() { abandoned++ }
     m.namingAbandoned.connect(onAbandoned)
-    m.setTab(1)
+    m.showTab("Services")
     m.namingAbandoned.disconnect(onAbandoned)
 
     compare(m.naming, false, "changing tab must cancel naming")
@@ -284,7 +285,7 @@ TestCase {
   }
 
   function test_declare_keeps_inspection_across_read_and_quotes_module() {
-    m.setTab(5)
+    m.showTab("Flakes")
     m.inspected = { ref: "path:/tmp/x", ok: true, nixosModules: ["odd.${name}"] }
     m.beginNaming()
     compare(m.declareAs("tool"), true)
@@ -302,7 +303,7 @@ TestCase {
   }
 
   function test_new_inspection_discards_pending_declare() {
-    m.setTab(5)
+    m.showTab("Flakes")
     m.inspected = { ref: "path:/tmp/old", ok: true, nixosModules: ["default"] }
     m.beginNaming()
     verify(m.declareAs("old"))
@@ -316,13 +317,13 @@ TestCase {
   }
 
   function test_declare_late_answer_after_tab_switch() {
-    m.setTab(5)
+    m.showTab("Flakes")
     m.inspected = { ref: "path:/tmp/x", ok: true, nixosModules: ["default"] }
     m.beginNaming()
     compare(m.declareAs("tool"), true)
     m.query = "old"
     m.results = [{ name: "old" }]
-    m.setTab(2)
+    m.showTab("Selection")
     compare(m.query, "")
     compare(m.results.length, 0)
     compare(m.pendingDeclare, null)
@@ -332,7 +333,7 @@ TestCase {
   }
 
   function test_other_write_cannot_claim_pending_declaration() {
-    m.setTab(5)
+    m.showTab("Flakes")
     m.inspected = { ref: "path:/tmp/x", ok: true, nixosModules: ["default"] }
     m.beginNaming()
     compare(m.declareAs("tool"), true)
@@ -350,7 +351,7 @@ TestCase {
   }
 
   function test_search_new_query_has_no_actionable_rows() {
-    m.setTab(2)
+    m.showTab("Selection")
     m.setQuery("git")
     m.runSearch()
     m._searcher.deliver(searchReply("git", "git"))
@@ -365,10 +366,10 @@ TestCase {
   }
 
   function test_search_discards_stale_replies_across_tabs_and_query_reuse() {
-    m.setTab(3)
+    m.showTab("Options")
     m.setQuery("git")
     m.runSearch()
-    m.setTab(2)
+    m.showTab("Selection")
     m.setQuery("git")
     m.runSearch()
     m._searcher.deliver(searchReply("git", "programs.git.enable"))
@@ -385,7 +386,7 @@ TestCase {
   }
 
   function test_search_exit_and_stdout_in_both_orders() {
-    m.setTab(2)
+    m.showTab("Selection")
     m.setQuery(" git ")
     m.runSearch()
     compare(m._searcher.command.slice(-1)[0], "git")
@@ -404,7 +405,7 @@ TestCase {
   }
 
   function test_search_exit_without_output_releases_a_waiting_query() {
-    m.setTab(2)
+    m.showTab("Selection")
     m.setQuery("git")
     m.runSearch()
     m._searcher.running = false // Quickshell does not emit exited on a failed start.
@@ -424,15 +425,44 @@ TestCase {
     verify(m._reader !== m._searcher, "they must not be the same object")
     m.refresh()
     compare(m._reader.running, true, "refresh occupies the reader")
-    m.setTab(2)
+    m.showTab("Selection")
     m.setQuery("git")
     m.runSearch()
     compare(m._searcher.running, true, "and a search still starts on its own channel")
     compare(m._reader.running, true, "without disturbing the read in flight")
   }
 
+  // ---- Find (#128) ----------------------------------------------------
+  function findRows(query, results) {
+    m.showTab("Find"); m.setQuery(query)
+    m.state = { apps: [{ id: "chromium", label: "Chromium (Browser)" }, { id: "chrome", label: "Chrome (Browser)" },
+                       { id: "chrome.settings", label: "chrome.settings", settings: true }, { id: "vlc", label: "VLC (Media)" }],
+                services: [{ id: "chrome-remote", label: "chrome-remote" }] }
+    m.results = results
+    return m.rows()
+  }
+  function test_find_groups_in_a_fixed_order() {
+    var rows = findRows("chrome", [{ kind: "pkg", name: "chromedriver" }, { kind: "opt", name: "programs.chrome.enable" }])
+    compare(rows.map(r => r.section + ":" + (r.id || r.name)),
+            ["Apps:chrome", "Services:chrome-remote", "Options:programs.chrome.enable", "Packages:chromedriver"])
+    compare(rows.map(r => m.viewOf(r)), ["Apps", "Services", "Options", "Selection"])
+  }
+  function test_find_recommends_the_app_of_a_package() {
+    var rows = findRows("video", [{ kind: "pkg", name: "vlc", flags: ["curated:vlc"] }, { kind: "pkg", name: "vlc-bin", flags: ["curated:vlc"] },
+                                  { kind: "pkg", name: "gone", flags: ["curated:gone"] }])
+    compare(rows.map(r => r.id || r.name), ["vlc", "vlc", "vlc-bin", "gone"], "added once, though its name does not match")
+    compare(rows.map(r => r.recommended === true), [true, false, false, false])
+    rows = findRows("chrom", [{ kind: "pkg", name: "google-chrome", flags: ["curated:chrome"] }])
+    compare(rows.map(r => (r.id || r.name) + (r.recommended ? "*" : "")), ["chromium", "chrome*", "chrome-remote", "google-chrome"])
+  }
+  function test_find_is_empty_until_something_is_typed() { compare(findRows("", []).length, 0) }
+  function test_find_asks_for_both_kinds_at_once() {
+    findRows("git", []); m.runSearch()
+    compare(m._searcher.command.slice(1), ["search", "--per-kind", "20", "--", "git"])
+  }
+
   function test_refresh_reruns_an_option_search() {
-    m.setTab(3)
+    m.showTab("Options")
     m.setQuery("mtr")
     m._searcher.running = false
     m._searcher.command = []
@@ -485,7 +515,7 @@ TestCase {
 
   function test_home_issue_prevents_both_apply_routes(data) {
     var issue = { status: data.status, reason: data.reason }
-    m.setTab(6)
+    m.showTab("Queue")
     verify(!m.armApply(data.kind))
     m._pending.deliver(pend({ homeIssue: issue, changes: [{ marker: "pkg:git", change: "added", file: "apps" }] }))
     compare(m.queued, 1)
@@ -692,23 +722,23 @@ TestCase {
 
   function test_tab_counts() {
     m.state = { packages: [{}, {}] }
-    compare(m.tabCount(2), "2")
-    m.setTab(2); m.query = "x"
+    compare(m.tabCount(3), "2")
+    m.showTab("Selection"); m.query = "x"
     m.results = [{}, {}, {}, {}, {}]
-    compare(m.tabCount(2), "2", "a search does not change the selection's count")
+    compare(m.tabCount(3), "2", "a search does not change the selection's count")
     m.query = ""
     m.state = { packages: [] }
-    compare(m.tabCount(2), "0")
+    compare(m.tabCount(3), "0")
     m.state = {}
-    compare(m.tabCount(2), "")
+    compare(m.tabCount(3), "")
     m.queued = 3
-    compare(m.tabCount(6), "3")
+    compare(m.tabCount(7), "3")
     m.queued = 0
-    compare(m.tabCount(6), "")
+    compare(m.tabCount(7), "")
     m.queued = -1; m.queueError = ""
-    compare(m.tabCount(6), "")
+    compare(m.tabCount(7), "")
     m.queueError = "boom"
-    compare(m.tabCount(6), "?")
+    compare(m.tabCount(7), "?")
     compare(m.tabCount(0), "")
     compare(m.tabCount(4), "")
     m.results = []
@@ -727,7 +757,7 @@ TestCase {
 
   // #75: whatever shrank the rows, the cursor must still name a row.
   function test_cancel_check_clamps_cursor() {
-    m.setTab(6)
+    m.showTab("Queue")
     m._pending.deliver(pend({ changes: [ { marker: "app:a", change: "on", file: "apps", line: "x" },
                                          { marker: "app:b", change: "on", file: "apps", line: "y" } ] }))
     m.checkResult = null
@@ -739,7 +769,7 @@ TestCase {
   }
 
   function test_naming_clamps_cursor() {
-    m.setTab(5)
+    m.showTab("Flakes")
     m.inspected = { ref: "path:/tmp/z", ok: true, nixosModules: ["a", "b", "c"] }
     m.cursor = m.count - 1
     verify(m.cursor >= 2)
@@ -751,7 +781,7 @@ TestCase {
     m.state = { apps: [{ id: "a", category: "A" }, { id: "b", category: "B" },
                        { id: "c", category: "A" },
                        { id: "s.settings", category: "A", settings: true }] }
-    m.setTab(0)
+    m.showTab("Apps")
     compare(m.rows().map(function (r) { return r.id }).join(), "a,c,b,s.settings")
     compare(m.rows().map(function (r) { return r.section }).join("|"),
             "A|A|B|settings \u2014 edit in apps.nix")
@@ -824,7 +854,7 @@ TestCase {
   }
 
   function test_refresh_repeats_visible_option_search() {
-    m.setTab(3)
+    m.showTab("Options")
     m.setQuery("git")
     m.runSearch()
     m._searcher.deliver(JSON.stringify({ ok: true, query: "git", rows: [{ name: "old cache" }] }))
@@ -836,7 +866,7 @@ TestCase {
   }
 
   function test_refresh_queues_option_search_already_in_flight() {
-    m.setTab(3)
+    m.showTab("Options")
     m.setQuery("git")
     m.runSearch()
     m.refreshOptions()
@@ -894,26 +924,26 @@ TestCase {
   }
 
   function test_setTab_clears_the_search() {
-    m.setTab(2)
+    m.showTab("Selection")
     m.query = "x"
     m.results = [{ name: "x" }]
-    m.setTab(2)
+    m.showTab("Selection")
     compare(m.query, "x")
     compare(m.results.length, 1)
-    m.setTab(3)
+    m.showTab("Options")
     compare(m.query, "")
     compare(m.results.length, 0)
   }
 
   function test_flake_with_no_inputs_has_only_the_head_row() {
-    m.setTab(5)
+    m.showTab("Flakes")
     m.state = { flakeDir: "/f", flakeFound: true, flakes: [] }
     compare(m.flakeRows().length, 1)
     compare(m.flakeRows()[0].kind, "head")
   }
 
   function test_declared_return_inspects_under_its_name() {
-    m.setTab(5)
+    m.showTab("Flakes")
     m.state = { flakeDir: "/f", flakeFound: true, flakes:
       [{ name: "t", url: "path:/t", mine: true, locked: true, inspectable: true, flake: true }] }
     m.cursor = 1
@@ -925,7 +955,7 @@ TestCase {
   }
 
   function test_declared_inspection_updates_bound_rows() {
-    m.setTab(5)
+    m.showTab("Flakes")
     m.state = { flakeDir: "/f", flakeFound: true, flakes:
       [{ name: "tool", url: "path:/t", mine: true, locked: true, inspectable: true, flake: true }] }
     m.cursor = 1
@@ -938,14 +968,14 @@ TestCase {
   }
 
   function test_typing_ref_discards_declared_inspection() {
-    m.setTab(5)
+    m.showTab("Flakes")
     m.inspected = { ok: true, ref: "path:/old", declaredAs: "tool", nixosModules: ["default"] }
     m.setQuery("path:/new")
     compare(m.inspected, null)
   }
 
   function test_declared_inspection_waits_for_previous_process() {
-    m.setTab(5)
+    m.showTab("Flakes")
     m.setQuery("path:/a")
     m.inspect()
     m.clearInspection()
@@ -958,7 +988,7 @@ TestCase {
   }
 
   function test_flake_rows_and_lines() {
-    m.setTab(5)
+    m.showTab("Flakes")
     m.inspected = { ok: true, ref: "path:/t", declaredAs: "foo.bar", nixosModules: ["foo.bar"],
                     packages: ["same"], overlays: ["same"], otherCount: 1 }
     var rows = m.flakeRows()
@@ -980,7 +1010,7 @@ TestCase {
   }
 
   function test_unowned_input_cannot_be_removed_but_can_be_updated() {
-    m.setTab(5)
+    m.showTab("Flakes")
     m.state = { flakeDir: "/f", flakeFound: true, flakes:
       [{ name: "t", url: "path:/t", mine: false, locked: true, inspectable: true, flake: true }] }
     m.cursor = 1
@@ -989,7 +1019,7 @@ TestCase {
   }
 
   function test_follows_input_cannot_be_updated() {
-    m.setTab(5)
+    m.showTab("Flakes")
     m.state = { flakeDir: "/f", flakeFound: true, flakes:
       [{ name: "t", follows: "nixpkgs", mine: false, locked: true }] }
     m.cursor = 1
@@ -998,7 +1028,7 @@ TestCase {
   }
 
   function test_non_flake_can_be_declared() {
-    m.setTab(5)
+    m.showTab("Flakes")
     m.inspected = { ok: false, notFlake: true, ref: "path:/plain", message: "no flake.nix" }
     compare(m.flakeRows().filter(function (r) { return r.kind === "declare" })[0].label,
             "declare this as a non-flake source")
@@ -1012,7 +1042,7 @@ TestCase {
   }
 
   function test_declare_without_follows() {
-    m.setTab(5)
+    m.showTab("Flakes")
     m.inspected = { ok: true, ref: "path:/tool", nixosModules: [] }
     m.beginNaming()
     verify(m.declareAs("x", true))
@@ -1020,7 +1050,7 @@ TestCase {
   }
 
   function test_armFlake_updates_on_second_press() {
-    m.setTab(5)
+    m.showTab("Flakes")
     m.state = { flakeDir: "/f", flakeFound: true,
                 flakes: [{ name: "t", url: "path:/t", locked: true }] }
     m.cursor = 1
@@ -1030,7 +1060,7 @@ TestCase {
   }
 
   function test_armFlake_removes_on_the_second_press() {
-    m.setTab(5)
+    m.showTab("Flakes")
     m.state = { flakeDir: "/f", flakeFound: true,
                 flakes: [{ name: "a", url: "u" }, { name: "b", url: "v" }] }
     m.cursor = 1                     // row 0 is the directory head
@@ -1057,7 +1087,7 @@ TestCase {
   }
 
   function test_flake_confirm_refused_while_busy_says_why() {
-    m.setTab(5)
+    m.showTab("Flakes")
     m.state = { flakeDir: "/f", flakeFound: true,
                 flakes: [{ name: "tool", url: "u" }] }
     m.cursor = 1
@@ -1069,7 +1099,7 @@ TestCase {
   }
 
   function test_channel_arm_expires_and_follows_the_selected_row() {
-    m.setTab(2)
+    m.showTab("Selection")
     m.state = { channel: "stable" }
     m.setQuery("git")
     m.runSearch()
@@ -1087,7 +1117,7 @@ TestCase {
   }
 
   function searchPackages(rows) {
-    m.setTab(2)
+    m.showTab("Selection")
     m.state = { channel: "stable", apps: [{ id: "chrome", label: "Google Chrome" }] }
     m.setQuery("x")
     m.results = rows
@@ -1133,9 +1163,9 @@ TestCase {
                                           { id: "chrome.settings", settings: true }] }
     data.press()
     compare(m.message, "Chrome is in Apps, with its module and defaults. " + data.key + " again shows it there.")
-    compare(m.tab, 2)
+    compare(m.tabName, "Selection")
     data.press()
-    compare(sent(), ""); compare(m.tab, 0); compare(m.query, "chrome")
+    compare(sent(), ""); compare(m.tabName, "Apps"); compare(m.query, "chrome")
     compare(m.rowAt(m.cursor).id, "chrome"); compare(m.armedAdd, ""); compare(m.message, "")
   }
   function test_an_unknown_app_is_named_by_its_id() {
@@ -1207,7 +1237,7 @@ TestCase {
   }
 
   function test_addFromOtherChannel_refuses_when_channel_unknown() {
-    m.setTab(2)
+    m.showTab("Selection")
     m.state = { channel: "custom", flakeDir: "/f" }
     m.query = "vlc"
     m.results = [{ name: "vlc" }]

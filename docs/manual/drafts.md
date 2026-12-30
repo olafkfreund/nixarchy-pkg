@@ -4,7 +4,7 @@ title: Drafts
 
 # Drafts
 
-The fifth tab is for software that is in **no repository at all** — not in
+The **Drafts** tab is for software that is in **no repository at all** — not in
 nixpkgs, not in the catalogue, just a URL to a release or a source tree.
 
 On Arch this is where you would reach for the AUR. There is no AUR here, and

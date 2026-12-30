@@ -41,7 +41,7 @@ TestCase {
     m.detailText = ""; m.message = ""; m.inspected = null
     m.pendingDeclare = null; m.checkResult = null
     if (m.naming) m.cancelNaming()
-    m.setQuery(""); m.setTab(0); m.cursor = 0
+    m.setQuery(""); m.showTab("Apps"); m.cursor = 0
   }
   function openView() {
     if (menu) { panel.contentItem.parent = null; menu.destroy() }
@@ -60,9 +60,11 @@ TestCase {
     menu.open("{}")
     wait(30)
   }
+  // Most cases are about a list, so they start on Apps; the menu opens on Find.
   function fresh() {
     resetModel()
     openView()
+    pkg.showTab("Apps"); wait(30)
     pkg._reader.deliver(JSON.stringify({ok:true, apps:[{id:"a",label:"A",kind:"app",enabled:false},{id:"b",label:"B",kind:"app",enabled:false},{id:"c",label:"C",kind:"app",enabled:false}],services:[],packages:[],options:[],drafts:[]}))
   }
   function cleanup() {
@@ -82,7 +84,7 @@ TestCase {
     verify(form.open)
     keyClick(Qt.Key_Down); keyClick(Qt.Key_J); keyClick(Qt.Key_Right); keyClick(Qt.Key_Question)
     keyClick(Qt.Key_A, Qt.ShiftModifier)
-    compare(pkg.cursor, 0); compare(pkg.tab, 0); compare(menu.keysOpen, false); compare(pkg.armingState, "")
+    compare(pkg.cursor, 0); compare(pkg.tabName, "Apps"); compare(menu.keysOpen, false); compare(pkg.armingState, "")
     keyClick(Qt.Key_Escape); verify(!form.open)
     wait(30)
     verify(keys.activeFocus && !search.activeFocus, "list has the keyboard again")
@@ -123,7 +125,7 @@ TestCase {
   }
   function test_f_naming() {
     fresh()
-    pkg.setTab(5); wait(30)
+    pkg.showTab("Flakes"); wait(30)
     verify(search.activeFocus, "flakes puts the keyboard in the field")
     pkg.inspected = { ok: true, ref: "github:o/r", rows: [] }
     search.text = "github:o/r"
@@ -135,13 +137,13 @@ TestCase {
   function test_g_search_field() {
     fresh()
     keyClick(Qt.Key_Slash); verify(search.activeFocus)
-    keyClick(Qt.Key_L); compare(search.text, "l"); compare(pkg.tab, 0)
-    keyClick(Qt.Key_Tab); compare(pkg.tab, 1); verify(!search.activeFocus); verify(keys.activeFocus)
+    keyClick(Qt.Key_L); compare(search.text, "l"); compare(pkg.tabName, "Apps")
+    keyClick(Qt.Key_Tab); compare(pkg.tabName, "Services"); verify(!search.activeFocus); verify(keys.activeFocus)
   }
   function test_h_focus_tabs() {
     fresh()
-    pkg.setTab(5); wait(30); verify(search.activeFocus)
-    pkg.setTab(0); wait(30); verify(keys.activeFocus); verify(!search.activeFocus)
+    pkg.showTab("Flakes"); wait(30); verify(search.activeFocus)
+    pkg.showTab("Apps"); wait(30); verify(keys.activeFocus); verify(!search.activeFocus)
   }
   function test_i_escape_ladder() {
     fresh()
@@ -201,7 +203,7 @@ TestCase {
   }
   function test_p_naming_return() {
     fresh()
-    pkg.setTab(5); wait(30)
+    pkg.showTab("Flakes"); wait(30)
     pkg.inspected = { ok: true, ref: "github:o/r", rows: [] }
     search.text = "github:o/r"
     search.text = pkg.beginNaming(); search.text = "myname"
@@ -240,11 +242,11 @@ TestCase {
     verify(!keys.visible); compare(menu.opened, false)
     search.text = "x"; pkg.setQuery("x")
     menu.keysOpen = true; pkg.detailText = "detail"
-    compare(pkg.tab, 0); compare(pkg.query, "x")
+    compare(pkg.tabName, "Apps"); compare(pkg.query, "x")
     menu.open("{}"); wait(30)
-    compare(pkg.tab, 0); compare(search.text, ""); compare(pkg.query, "")
+    compare(pkg.tabName, "Find"); compare(search.text, ""); compare(pkg.query, "")
     compare(menu.keysOpen, false); compare(pkg.detailText, "")
-    verify(keys.activeFocus); verify(!search.activeFocus)
+    verify(search.activeFocus)
 
     menu.close()
     pkg.setQuery("orphan")
@@ -253,9 +255,9 @@ TestCase {
     compare(pkg.query, "")
 
     menu.close()
-    pkg.setTab(1); compare(pkg.tab, 1)
+    pkg.showTab("Services"); compare(pkg.tabName, "Services")
     menu.open("{}"); wait(30)
-    compare(pkg.tab, 0)
+    compare(pkg.tabName, "Find")
   }
   function test_s2_message_is_per_view_but_a_late_result_survives_unload() {
     fresh()
@@ -297,7 +299,7 @@ TestCase {
   }
   function test_u_shift_return_declares_without_follows() {
     fresh()
-    pkg.setTab(5); wait(30)
+    pkg.showTab("Flakes"); wait(30)
     pkg.inspected = { ok: true, ref: "path:/tool", nixosModules: [] }
     search.text = "path:/tool"
     search.text = pkg.beginNaming(); search.text = "tool"
@@ -306,7 +308,7 @@ TestCase {
   }
   function test_v_u_twice_updates_declared_input() {
     fresh()
-    pkg.setTab(5); wait(30)
+    pkg.showTab("Flakes"); wait(30)
     pkg.state = { flakeDir: "/f", flakeFound: true,
                   flakes: [{ name: "tool", url: "path:/tool", locked: true, mine: true, inspectable: true, flake: true }] }
     pkg.cursor = 1
@@ -317,7 +319,7 @@ TestCase {
   }
   function test_w_ctrl_return_adds_user_package_only_in_search() {
     fresh()
-    pkg.setTab(2)
+    pkg.showTab("Selection")
     pkg.query = "git"; pkg.results = [{kind:"pkg", name:"git", scope:"system"}]
     pkg.userScope = {available:true, reason:""}
     keys.forceActiveFocus()
@@ -326,7 +328,7 @@ TestCase {
   }
   function riskyRows() {
     fresh()
-    pkg.setTab(2)
+    pkg.showTab("Selection")
     pkg.query = "x"; pkg.userScope = {available:true, reason:""}
     pkg.results = [{kind:"pkg", name:"p", scope:"system", flags:["broken"]}, {kind:"pkg", name:"q", scope:"system", flags:["broken"]}]
     keys.forceActiveFocus()
@@ -346,12 +348,12 @@ TestCase {
   }
   function test_an_apps_package_opens_the_app() {
     fresh()
-    pkg.setTab(2); search.text = "chrome"
+    pkg.showTab("Selection"); search.text = "chrome"
     pkg.state = { apps: [{ id: "a", label: "A", enabled: false }, { id: "chrome", label: "Chrome (Browser)", enabled: false }] }
     pkg.results = [{kind:"pkg", name:"google-chrome", scope:"system", flags:["curated:chrome"]}]
     search.forceActiveFocus(); wait(30)
     keyClick(Qt.Key_Return); keyClick(Qt.Key_Return)
-    compare(pkg.tab, 0); compare(search.text, "chrome"); verify(!search.activeFocus)
+    compare(pkg.tabName, "Apps"); compare(search.text, "chrome"); verify(!search.activeFocus)
     compare(sent(), ""); compare(hint(), "Return Turn on")
     keyClick(Qt.Key_Return)
     compare(sent(), "toggle app chrome")
@@ -385,18 +387,18 @@ TestCase {
   function test_hinted_keys_do_what_they_say_data() {
     var tool = { flakeDir: "/f", flakeFound: true, flakes: [{ name: "tool", url: "path:/tool", locked: true, mine: true, inspectable: true, flake: true }] }
     return [
-      { tag: "app", tab: 0, state: { apps: [{ id: "a", enabled: false }] }, says: "Return Turn on", key: Qt.Key_Return, sends: "toggle app a" },
-      { tag: "service", tab: 1, state: { services: [{ id: "s", enabled: true }] }, says: "Return Turn off", key: Qt.Key_Return, sends: "toggle service s" },
-      { tag: "selection", tab: 2, state: { packages: [{ attr: "git", scope: "system" }] }, says: "Return Remove", key: Qt.Key_Return, sends: "pkg remove --scope system git" },
-      { tag: "option", tab: 3, state: { options: [{ path: "a.b", scope: "system" }] }, says: "Space Remove", key: Qt.Key_Space, sends: "opt remove --scope system a.b" },
-      { tag: "draft", tab: 4, state: { drafts: [{ name: "d" }] }, says: "Return Mark as reviewed", key: Qt.Key_Return, sends: "draft undraft d" },
-      { tag: "flake remove", tab: 5, cursor: 1, twice: true, state: tool, says: "Space Remove", key: Qt.Key_Space, sends: "flake remove tool" },
-      { tag: "flake update", tab: 5, cursor: 1, twice: true, state: tool, says: "U Update", key: Qt.Key_U, sends: "flake update tool" }
+      { tag: "app", tab: "Apps", state: { apps: [{ id: "a", enabled: false }] }, says: "Return Turn on", key: Qt.Key_Return, sends: "toggle app a" },
+      { tag: "service", tab: "Services", state: { services: [{ id: "s", enabled: true }] }, says: "Return Turn off", key: Qt.Key_Return, sends: "toggle service s" },
+      { tag: "selection", tab: "Selection", state: { packages: [{ attr: "git", scope: "system" }] }, says: "Return Remove", key: Qt.Key_Return, sends: "pkg remove --scope system git" },
+      { tag: "option", tab: "Options", state: { options: [{ path: "a.b", scope: "system" }] }, says: "Space Remove", key: Qt.Key_Space, sends: "opt remove --scope system a.b" },
+      { tag: "draft", tab: "Drafts", state: { drafts: [{ name: "d" }] }, says: "Return Mark as reviewed", key: Qt.Key_Return, sends: "draft undraft d" },
+      { tag: "flake remove", tab: "Flakes", cursor: 1, twice: true, state: tool, says: "Space Remove", key: Qt.Key_Space, sends: "flake remove tool" },
+      { tag: "flake update", tab: "Flakes", cursor: 1, twice: true, state: tool, says: "U Update", key: Qt.Key_U, sends: "flake update tool" }
     ]
   }
   function test_hinted_keys_do_what_they_say(d) {
     fresh()
-    pkg.setTab(d.tab); pkg.state = d.state; pkg.cursor = d.cursor || 0
+    pkg.showTab(d.tab); pkg.state = d.state; pkg.cursor = d.cursor || 0
     keys.forceActiveFocus(); search.focus = false
     wait(30)
     verify(hint().includes(d.says), hint())
@@ -406,18 +408,18 @@ TestCase {
   }
   function test_hinted_edit_inspect_and_channel_keys() {
     fresh()
-    pkg.setTab(3); pkg.state = { options: [{ path: "a.b", scope: "system" }] }
+    pkg.showTab("Options"); pkg.state = { options: [{ path: "a.b", scope: "system" }] }
     keys.forceActiveFocus(); wait(30)
     verify(hint().includes("Return Edit"))
     keyClick(Qt.Key_Return)
     verify(form.open)
     fresh()
-    pkg.setTab(5); search.text = "path:/x"; search.forceActiveFocus(); wait(30)
+    pkg.showTab("Flakes"); search.text = "path:/x"; search.forceActiveFocus(); wait(30)
     compare(hint(), "Return Inspect")
     keyClick(Qt.Key_Return)
     compare(pkg._inspector.command.slice(1), ["flake", "show", "path:/x"])
     fresh()
-    pkg.setTab(2); pkg.query = "g"; pkg.state = { channel: "stable" }; pkg.results = [{ name: "git" }]
+    pkg.showTab("Selection"); pkg.query = "g"; pkg.state = { channel: "stable" }; pkg.results = [{ name: "git" }]
     keys.forceActiveFocus(); wait(30)
     verify(hint().includes("Shift+Return From unstable"))
     keyClick(Qt.Key_Return, Qt.ShiftModifier); keyClick(Qt.Key_Return, Qt.ShiftModifier)
@@ -425,7 +427,7 @@ TestCase {
   }
   function queueRow(row) {
     fresh()
-    pkg.setTab(6)
+    pkg.showTab("Queue")
     pkg.pendingData = { ok: true, total: 1, files: [], sources: row.path ? { apps: row.path } : {},
                         changes: [{ change: "on", marker: "app:a", file: "apps", line: "a.enable = true;" }] }
     keys.forceActiveFocus(); wait(30)
@@ -464,7 +466,7 @@ TestCase {
   }
   function test_stale_index_line_names_working_keys() {
     fresh()
-    pkg.setTab(2); search.text = "git"; search.forceActiveFocus()
+    pkg.showTab("Selection"); search.text = "git"; search.forceActiveFocus()
     pkg.indexStale = true
     try {
       var line = findChild(keys, "scopeStatus")
@@ -473,6 +475,186 @@ TestCase {
       verify(pkg.reindexing)
     } finally { pkg.indexStale = false; pkg._reindexer.running = false; pkg.reindexing = false }
   }
+  // ---- Find (#128) ----------------------------------------------------
+  function test_opens_on_find_ready_to_type() {
+    resetModel(); openView()
+    compare(pkg.tab, 0); compare(pkg.tabName, "Find"); verify(search.activeFocus)
+    verify(findChild(keys, "emptyHint").text.startsWith("Type what you want"))
+    keyClick(Qt.Key_A); keyClick(Qt.Key_Question); keyClick(Qt.Key_L)
+    compare(search.text, "a?l"); compare(pkg.armingState, ""); compare(pkg.tabName, "Find")
+    keyClick(Qt.Key_Escape)
+    compare(search.text, ""); verify(search.activeFocus, "ready for the next search"); verify(menu.opened)
+    keyClick(Qt.Key_Down)
+    compare(pkg.tabName, "Find"); verify(!search.activeFocus)
+    keyClick(Qt.Key_Question); verify(menu.keysOpen); keyClick(Qt.Key_X)
+    keyClick(Qt.Key_A); compare(pkg.armingState, "reading")
+    keyClick(Qt.Key_Slash); verify(search.activeFocus)
+    keyClick(Qt.Key_Tab); compare(pkg.tabName, "Apps"); verify(!search.activeFocus)
+    keyClick(Qt.Key_Backtab); compare(pkg.tabName, "Find"); wait(30); verify(search.activeFocus)
+    keyClick(Qt.Key_Backtab); compare(pkg.tabName, "Find"); wait(30); verify(search.activeFocus, "no tab before Find: the field keeps the keyboard")
+    keyClick(Qt.Key_Escape); verify(!menu.opened)
+  }
+  function test_find_stale_index_line_names_working_keys() {
+    searched("Find", [pkgRow("foo-b")])
+    goTo("foo-b"); search.forceActiveFocus()
+    pkg.indexStale = true
+    try {
+      var line = findChild(keys, "scopeStatus")
+      verify(line.text.includes("Down, then R rebuilds it"), line.text)
+      keyClick(Qt.Key_Down); keyClick(Qt.Key_R)
+      verify(pkg.reindexing)
+    } finally { pkg.indexStale = false; pkg._reindexer.running = false; pkg.reindexing = false }
+  }
+  function test_a_long_flake_note_is_cut_and_f2_shows_it_all() {
+    width = 600
+    fresh(); pkg.showTab("Flakes"); wait(30)
+    pkg.state = { flakeDir: "/etc/nixos", flakeFound: false }
+    menu.focusList(); keyClick(Qt.Key_Down); wait(30)
+    var item = theList().currentItem, name = findChild(item, "rowName")
+    verify(name.truncated)
+    verify(name.mapToItem(item, name.width, 0).x <= item.width, "ends inside the row")
+    keyClick(Qt.Key_F2)
+    compare(pkg.detailText, pkg.rowAt(1).label)
+    keyClick(Qt.Key_Escape)
+    pkg.state = { flakeDir: "/f", flakeFound: true }
+    wait(30)
+    verify(!findChild(keys, "detailsAction").visible, "a short line needs no details")
+  }
+  function foundState() {
+    return { ok: true, channel: "stable", services: [{ id: "foosvc", label: "foosvc", enabled: true }],
+             apps: [{ id: "foo", label: "Foo (Browser)", enabled: false }, { id: "chrome", label: "Chrome (Browser)", enabled: false }],
+             packages: [], options: [], drafts: [] }
+  }
+  function answer(rows) { return JSON.stringify({ ok: true, query: "foo", rows: rows }) }
+  function pkgRow(name, flags) { return { kind: "pkg", name: name, scope: "system", flags: flags || [] } }
+  function optRow(name, scope) { return { kind: "opt", name: name, scope: scope || "system", type: "boolean", flags: [] } }
+  // The tab with "foo" typed, its rows there, and the list holding the keyboard.
+  function searched(tab, rows, state) {
+    fresh()
+    pkg.showTab(tab); pkg.state = state || foundState(); pkg.userScope = { available: true, reason: "" }
+    search.text = "foo"
+    if (pkg.indexTab) { pkg.runSearch(); pkg._searcher.deliver(answer(rows)) }
+    menu.focusList(); wait(30)
+  }
+  function goTo(id) { pkg.cursor = pkg.rows().map(r => r.id || r.name).lastIndexOf(id); verify(pkg.rowAt(pkg.cursor), id) }
+  function outcome(tab) {
+    return sent() || (form.open ? "form " + form.path + " " + form.scope : "")
+      || (pkg.tabName !== tab ? pkg.tabName + " " + search.text : "")
+      || (pkg.armedAdd || pkg.armedChannel ? "asks" : "nothing")
+  }
+  // What each key does on each kind of row: first press, then second.
+  function test_find_keys_do_what_the_rows_own_tab_does_data() {
+    var none = Qt.NoModifier, ctrl = Qt.ControlModifier, shift = Qt.ShiftModifier, ret = Qt.Key_Return
+    var rows = {
+      app: ["Apps", { id: "foo" }, "toggle app foo", "toggle app foo", "toggle app foo", "nothing"],
+      service: ["Services", { id: "foosvc" }, "toggle service foosvc", "toggle service foosvc", "toggle service foosvc", "nothing"],
+      option: ["Options", optRow("programs.foo.enable"), "form programs.foo.enable system", "nothing", "form programs.foo.enable system", "nothing"],
+      userOption: ["Options", optRow("programs.foo.enable", "user"), "form programs.foo.enable user", "nothing", "form programs.foo.enable user", "nothing"],
+      package: ["Selection", pkgRow("foo"), "pkg add --scope system foo", "pkg add --scope system foo", "pkg add --scope user foo", "asks > pkg add --scope system --unstable foo"],
+      broken: ["Selection", pkgRow("foo", ["broken"]), "asks > pkg add --scope system foo", "asks > pkg add --scope system foo", "asks > pkg add --scope user foo", "asks > pkg add --scope system --unstable foo"],
+      appPackage: ["Selection", pkgRow("google-chrome", ["curated:chrome"]), "asks > Apps chrome", "asks > Apps chrome", "asks > Apps chrome", "asks > Apps chrome"]
+    }
+    var out = []
+    for (var k in rows) {
+      var r = rows[k];
+      [["return", ret, none, r[2]], ["space", Qt.Key_Space, none, r[3]], ["ctrl", ret, ctrl, r[4]], ["shift", ret, shift, r[5]]].forEach(c =>
+        out.push({ tag: k + " " + c[0], tab: r[0], row: r[1], key: c[1], mod: c[2], does: c[3].split(" > ") }))
+    }
+    return out
+  }
+  function test_find_keys_do_what_the_rows_own_tab_does(d) {
+    [d.tab, "Find"].forEach(tab => {
+      searched(tab, d.row.id ? [] : [d.row])
+      goTo(d.row.id || d.row.name)
+      keyClick(d.key, d.mod)
+      compare(outcome(tab), d.does[0], tab + ", first press")
+      if (d.does.length > 1) {
+        keys.handleKey({ key: d.key, modifiers: d.mod, isAutoRepeat: true })
+        compare(outcome(tab), d.does[0], tab + ", held")
+        keyClick(d.key, d.mod)
+        compare(outcome(tab), d.does[1], tab + ", second press")
+      }
+    })
+  }
+  function test_find_user_scope_unavailable_says_why() {
+    searched("Find", [pkgRow("foo-tool")])
+    pkg.userScope = { available: false, reason: "no Home Manager" }
+    goTo("foo-tool")
+    keyClick(Qt.Key_Return, Qt.ControlModifier)
+    compare(sent(), ""); compare(pkg.message, "no Home Manager")
+  }
+  function theList() { return walk(keys, function (o) { return String(o).indexOf("QQuickListView") === 0 })[0] }
+  function onRow(name) {
+    compare(pkg.rowAt(pkg.cursor).name, name)
+    compare(theList().currentIndex, pkg.cursor)
+    verify(theList().currentItem.modelData.name === name)
+  }
+  function test_find_keeps_the_selected_row_when_rows_arrive() {
+    searched("Find", [pkgRow("foo-b")])
+    goTo("foo-b")
+    pkg.runSearch(); pkg._searcher.deliver(answer([optRow("programs.foo.enable"), pkgRow("foo-a"), pkgRow("foo-b")]))
+    onRow("foo-b")
+    var more = foundState(); more.apps.unshift({ id: "food", label: "Food", enabled: false })
+    pkg.refresh(); pkg._reader.deliver(JSON.stringify(more))
+    onRow("foo-b")
+    keyClick(Qt.Key_Return)
+    compare(sent(), "pkg add --scope system foo-b")
+  }
+  function test_find_same_name_in_two_groups_is_two_rows() {
+    searched("Find", [optRow("foo", "user"), pkgRow("foo")])
+    pkg.cursor = pkg.count - 1
+    pkg.runSearch(); pkg._searcher.deliver(answer([optRow("foo"), optRow("foo", "user"), pkgRow("foo")]))
+    compare(pkg.rowAt(pkg.cursor).kind, "pkg")
+    pkg.cursor--
+    pkg.runSearch(); pkg._searcher.deliver(answer([optRow("foo", "user"), optRow("foo"), pkgRow("foo")]))
+    compare(pkg.rowAt(pkg.cursor).scope, "user")
+  }
+  function test_find_a_lost_row_leaves_nothing_to_act_on() {
+    var state = foundState(); state.services = []
+    searched("Find", [pkgRow("foo-b", ["broken"])], state)
+    goTo("foo-b")
+    keyClick(Qt.Key_Return); compare(pkg.armedAdd, "system:foo-b")
+    pkg.runSearch(); pkg._searcher.deliver(answer([]))
+    compare(pkg.armedAdd, ""); compare(pkg.message, ""); compare(pkg.count, 1)
+    keyClick(Qt.Key_Return); keyClick(Qt.Key_Space); keyClick(Qt.Key_Return, Qt.ControlModifier); keyClick(Qt.Key_Return, Qt.ShiftModifier)
+    compare(outcome("Find"), "nothing"); compare(hint(), "")
+    compare(theList().currentIndex, -1)
+    keyClick(Qt.Key_Backtab); keyClick(Qt.Key_Return)
+    compare(outcome("Find"), "nothing", "Shift+Tab has no tab to go to, so it selects nothing"); compare(pkg.cursor, -1)
+    menu.focusList()
+    pkg.refresh(); pkg._reader.deliver(JSON.stringify(state))
+    keyClick(Qt.Key_Return); compare(outcome("Find"), "nothing", "a later answer selects nothing either")
+    keyClick(Qt.Key_Down); keyClick(Qt.Key_Return)
+    compare(sent(), "toggle app foo")
+  }
+  function test_find_a_failed_search_leaves_nothing_to_act_on() {
+    searched("Find", [pkgRow("foo-b")])
+    goTo("foo-b")
+    pkg.runSearch(); pkg._searcher.deliver(JSON.stringify({ ok: false, error: "Index unavailable" }))
+    keyClick(Qt.Key_Return); compare(outcome("Find"), "nothing")
+  }
+  // An answer from before a write or a refresh says what is no longer true.
+  function test_find_drops_an_answer_from_before_data() {
+    return [{ tag: "an option write", ask: () => pkg._optWriter.deliver(JSON.stringify({ ok: true })) },
+            { tag: "an options refresh", ask: () => { pkg.refreshOptions(); pkg._optionsRefresh.deliver(JSON.stringify({ ok: true, source: "flake" })) } },
+            { tag: "a finished write", ask: () => pkg._writer.deliver(JSON.stringify(foundState())) },
+            { tag: "an index rebuild", ask: () => pkg._reindexer.deliver(JSON.stringify({ ok: true, indexStale: false })) },
+            { tag: "leaving and coming back", ask: () => { pkg.showTab("Options"); pkg.showTab("Find"); search.text = "foo"; pkg.runSearch() }, empties: true }]
+  }
+  function test_find_drops_an_answer_from_before(d) {
+    searched("Find", [pkgRow("foo-now")])
+    goTo("foo-now")
+    pkg.runSearch()
+    d.ask()
+    pkg._searcher.deliver(answer([pkgRow("foo-old")]))
+    verify(!pkg.results.some(r => r.name === "foo-old"), "the old answer is dropped")
+    if (!d.empties) onRow("foo-now")
+    verify(pkg._searcher.running, "and the question is asked again")
+    pkg._searcher.deliver(answer([pkgRow("foo-new"), pkgRow("foo-now")]))
+    compare(pkg.results.length, 2)
+    if (!d.empties) onRow("foo-now")
+  }
+
   function test_x_ctrl_return_acts_as_return_elsewhere() {
     fresh()
     keyClick(Qt.Key_Return, Qt.ControlModifier)
@@ -481,7 +663,7 @@ TestCase {
   }
   function test_search_does_not_queue_a_previous_result() {
     fresh()
-    pkg.setTab(2)
+    pkg.showTab("Selection")
     search.text = "git"
     pkg.runSearch()
     pkg._searcher.deliver(JSON.stringify({ok:true,query:"git",rows:[{name:"git"}]}))
@@ -503,7 +685,7 @@ TestCase {
 
   function test_channel_confirmation_rejects_repeat_and_unrelated_keys() {
     fresh()
-    pkg.setTab(2)
+    pkg.showTab("Selection")
     pkg.state = { channel: "stable" }
     search.text = "git"
     pkg.results = [{ name: "git" }, { name: "gitui" }]
@@ -558,12 +740,12 @@ TestCase {
     pkg.state = {apps: [{id:"a",label:"A",note:longText()}], packages: Array.from({ length: 100 }, (_, i) => ({ attr: "pkg" + i }))}
     pkg.queued = 120
     var header = findChild(keys, "header")
-    for (var i = 0; i < 6; i++) keyClick(Qt.Key_Tab)
-    compare(pkg.tab, 6)
+    for (var i = 0; i < 6; i++) keyClick(Qt.Key_Tab)   // from Apps
+    compare(pkg.tabName, "Queue")
     wait(0)
     verify(header.contentX + header.width >= header.contentWidth - 1)
     verify(keys.activeFocus)
-    pkg.setTab(0)
+    pkg.showTab("Apps")
     var preview = findChild(keys, "preview")
     verify(!preview.visible)
     keyClick(Qt.Key_F2)
@@ -587,23 +769,23 @@ TestCase {
              { tag: "left inside", key: Qt.Key_Left, from: 5, to: 4 } ]
   }
   function test_arrows_in_the_field_never_change_tab(data) {
-    fresh(); pkg.setTab(5); wait(10)
+    fresh(); pkg.showTab("Flakes"); wait(10)
     search.forceActiveFocus(); search.text = "github:a/b"; search.cursorPosition = data.from
     keyClick(data.key)
-    compare(pkg.tab, 5); compare(search.text, "github:a/b"); compare(search.cursorPosition, data.to)
+    compare(pkg.tabName, "Flakes"); compare(search.text, "github:a/b"); compare(search.cursorPosition, data.to)
   }
   function test_arrows_on_the_list_still_change_tab() {
-    fresh(); keyClick(Qt.Key_Right); compare(pkg.tab, 1); keyClick(Qt.Key_Left); compare(pkg.tab, 0)
+    fresh(); keyClick(Qt.Key_Right); compare(pkg.tabName, "Services"); keyClick(Qt.Key_Left); compare(pkg.tabName, "Apps")
   }
   function test_escape_from_an_inspected_row_goes_to_the_field() {
-    fresh(); pkg.setTab(5); wait(10)
+    fresh(); pkg.showTab("Flakes"); wait(10)
     search.text = ""; menu.focusList(); pkg.inspected = { ok: true, ref: "github:a/b" }
     verify(!search.activeFocus)
     keyClick(Qt.Key_Escape)
     compare(pkg.inspected, null); verify(search.activeFocus)
   }
   function test_escape_on_flakes_stops_a_check_and_keeps_the_field() {
-    fresh(); pkg.setTab(5); wait(10)
+    fresh(); pkg.showTab("Flakes"); wait(10)
     search.forceActiveFocus(); search.text = "github:a/b"
     pkg.checkRunning = true; pkg._check.running = true
     keyClick(Qt.Key_Escape)
@@ -612,7 +794,7 @@ TestCase {
     verify(stopped); compare(search.text, "github:a/b"); verify(search.activeFocus)
   }
   function test_escape_on_flakes_keeps_the_field() {
-    fresh(); pkg.setTab(5); wait(10)
+    fresh(); pkg.showTab("Flakes"); wait(10)
     search.forceActiveFocus(); search.text = "github:a/b"
     pkg.inspected = { ok: true, ref: "github:a/b" }
     keyClick(Qt.Key_Escape)

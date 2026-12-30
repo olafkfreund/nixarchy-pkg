@@ -39,8 +39,8 @@ Item {
     // Only while someone can see it: the Card outlives a closed menu.
     running: root.waiting && !Style.reduceMotion && Boolean(root.Window.window && root.Window.window.visible)
   }
-  // Apps and Services rows carry an icon; the other tabs don't.
-  readonly property bool showIcons: root.model && root.model.tab <= 1
+  // An Apps or Services row, there or on Find. They carry an icon; others don't.
+  function inCatalogue(row) { return ["Apps", "Services"].includes(model.viewOf(row)) }
 
   // Queue rows say how much they matter: a conflict or a failed check is
   // urgent, other check results stand out, notes recede.
@@ -61,7 +61,8 @@ Item {
   // Only Selection rows carry a channel, so no other tab's rows change (#71).
   // The catalogue says unfree at the start of a note; an index row has a flag.
   function tagsOf(row) {
-    return (/^unfree\b/.test(row.note || "") ? ["unfree"] : [])
+    return (row.recommended ? ["recommended"] : [])
+      .concat(/^unfree\b/.test(row.note || "") ? ["unfree"] : [])
       .concat((row.flags || []).map(f => f.indexOf("curated:") === 0 ? "in Apps" : f))
       .concat(row.channel ? [row.channel] : [])
       .concat(row.scope === "user" ? ["user"] : [])
@@ -71,7 +72,7 @@ Item {
   function plain(text) { return String(text || "").replace(/\{[a-z]+\}`([^`]*)`/g, "$1") }
 
   // A search row knows nothing of the selection, so it is looked up here.
-  readonly property var selectedNames: new Set((packageSearch && model.state && model.state.packages || []).map(p => p.attr))
+  readonly property var selectedNames: new Set((model && model.searching && model.state && model.state.packages || []).map(p => p.attr))
 
   // What the keys do on the current row, following the guards in the model
   // and Menu.qml. RETURN works from the search field too; SPACE and letters
@@ -86,10 +87,10 @@ Item {
     const checks = m.queueTab && !m.checkRunning && !m.applying ? list("C Check   Shift+C Dry run") : ""
     if (!r) return typed || checks
     if (r.scope === "user" && !m.userScope.available) return ""
-    switch (m.tab) {
-      case 0:
-      case 1: return r.settings === true ? "" : r.enabled ? "Return Turn off" : "Return Turn on"
-      case 2: {
+    switch (m.viewOf(r)) {
+      case "Apps":
+      case "Services": return r.settings === true ? "" : r.enabled ? "Return Turn off" : "Return Turn on"
+      case "Selection": {
         if (!m.searching) return "Return Remove"
         if ((r.flags || []).some(f => f.indexOf("curated:") === 0)) return "Return Show in Apps"
         const mine = m.state ? m.state.channel : ""
@@ -98,16 +99,16 @@ Item {
                     m.userScope.available ? "Ctrl+Return Queue for user" : "",
                     other ? "Shift+Return From " + other + " (separate download)" : "")
       }
-      case 3: return keys("Return Edit", m.searching ? "" : list("Space Remove"))
-      case 4: return "Return Mark as reviewed"
-      case 5:
+      case "Options": return keys("Return Edit", m.searching ? "" : list("Space Remove"))
+      case "Drafts": return "Return Mark as reviewed"
+      case "Flakes":
         if (r.kind === "declare") return "Return Name it"
         if (r.kind === "module" || r.kind === "package" || r.kind === "overlay") return "Return Show how to use"
         if (r.kind !== "declared") return typed
         return keys(typed || r.flake === false || r.follows || r.inspectable === false ? typed : "Return Inspect",
                     r.mine === false ? "" : list("Space Remove"),
                     r.follows || r.locked === false ? "" : list("U Update"))
-      case 6: return keys(r.path ? "Return Open file" : r.detail ? "Return Show details" : "", checks)
+      case "Queue": return keys(r.path ? "Return Open file" : r.detail ? "Return Show details" : "", checks)
     }
     return ""
   }
@@ -125,7 +126,7 @@ Item {
     if (typeof r.preview === "string")
       return plain(r.preview).split("\n")
               .filter(l => !l.trim().startsWith("ctrl-")).join("\n")
-    if (root.model && root.model.tab <= 1) {
+    if (root.model && inCatalogue(r)) {
       // Groups, blank line between: a missing field must not leave a gap.
       // The catalogue's label already ends "(Category)"; don't say it twice.
       const cat = r.category && (r.label || "").indexOf("(" + r.category + ")") < 0 ? r.category : ""
@@ -136,15 +137,17 @@ Item {
     return ""
   }
   readonly property bool showPreview: previewText.length > 0 && width >= Style.space(760)
+  // A line too long for its row, a flake note mostly, is shown whole there too.
   readonly property string detailText: previewText || (currentRow && currentRow.detail ? String(currentRow.detail) : "")
-  readonly property bool packageSearch: Boolean(model && model.tab === 2 && model.searching)
+    || (list.currentItem && list.currentItem.cutText || "")
+  readonly property bool packageSearch: Boolean(model && model.searching && model.viewOf(currentRow) === "Selection")
   readonly property string scopeStatus: {
     if (!packageSearch || !model.userScope) return ""
     const scope = model.userScope.available ? (model.userScope.note || "")
       : "User scope unavailable: " + model.userScope.reason
     // With no index at all there are no results to be wrong about.
     const stale = model.indexStale && !(model.index && model.index.status === "missing")
-      ? "Warnings may be missing: the search index is old. " + (typing ? "Esc, then R" : "R") + " rebuilds it." : ""
+      ? "Warnings may be missing: the search index is old. " + (!typing ? "R" : model.tabName === "Find" ? "Down, then R" : "Esc, then R") + " rebuilds it." : ""
     return [stale, scope].filter(t => t).join("\n")
   }
 
@@ -263,7 +266,7 @@ Item {
     id: scope
     objectName: "scope"
     anchors { top: header.bottom; left: parent.left; right: parent.right }
-    visible: Boolean(root.model && root.model.tab === 2 && !root.model.searching)
+    visible: Boolean(root.model && root.model.tabName === "Selection" && !root.model.searching)
     height: visible ? scopeText.implicitHeight + Style.space(6) : 0
 
     Text {
@@ -302,9 +305,9 @@ Item {
     preferredHighlightEnd: height * 0.75
     highlightRangeMode: ListView.ApplyRange
 
-    // Category headers on Apps and Services. A section takes no model index,
+    // Category headers on Apps and Services, the kind of row on Find. A section takes no model index,
     // so cursor, rowAt and count are unaffected.
-    section.property: root.model && root.model.tab < 2 ? "section" : ""
+    section.property: root.model && ["Find", "Apps", "Services"].includes(root.model.tabName) ? "section" : ""
     section.delegate: Text {
       required property string section
       width: ListView.view ? ListView.view.width : 0
@@ -323,7 +326,9 @@ Item {
       required property int index
       required property var modelData
       readonly property bool current: index === list.currentIndex
-      readonly property bool inSelection: root.packageSearch && root.selectedNames.has(modelData.name)
+      readonly property string cutText: name.truncated ? name.text : ""
+      readonly property bool inSelection: root.model.searching && root.model.viewOf(modelData) === "Selection"
+                                          && root.selectedNames.has(modelData.name)
 
       width: list.width
       height: root.rowHeight
@@ -376,7 +381,7 @@ Item {
         // rows don't shift as icons arrive.
         Image {
           id: icon
-          visible: root.showIcons
+          visible: root.inCatalogue(modelData)
           anchors.verticalCenter: parent.verticalCenter
           width: Style.font.heading
           height: Style.font.heading
@@ -384,7 +389,7 @@ Item {
           // iconPath(_, true) is "" for a missing icon. image://icon/ draws a
           // checkerboard instead, reports it Ready, and logs a warning per row.
           // A .settings row is not an app, so it never has one.
-          source: root.showIcons && modelData.id && !modelData.settings
+          source: visible && modelData.id && !modelData.settings
                   ? Quickshell.iconPath(modelData.id, true) : ""
           opacity: status === Image.Ready ? 1 : 0
           asynchronous: true
@@ -392,6 +397,7 @@ Item {
 
         Text {
           id: name
+          objectName: "rowName"
           anchors.verticalCenter: parent.verticalCenter
           // 42% is the name column, sized so a description can sit beside
           // it. A flake row has no second column -- it is one sentence,
@@ -400,7 +406,7 @@ Item {
           // the width it needs.
           width: modelData.kind !== undefined
                  && !(modelData.kind === "declared" && modelData.mine === false)
-                 ? Math.min(implicitWidth, parent.width)
+                 ? Math.min(implicitWidth, parent.width - Style.font.heading - Style.space(10))
                  : Math.min(implicitWidth, parent.width * 0.42)
           elide: Text.ElideRight
           text: modelData.text || modelData.label || modelData.name || modelData.attr
@@ -435,7 +441,7 @@ Item {
             Rectangle {
               required property string modelData
               readonly property color tone: (modelData === "broken" || modelData === "insecure") ? Commons.Color.urgent
-                                          : (modelData === "unfree" || modelData === "in Apps" || modelData === "other") ? Commons.Color.accent
+                                          : (modelData === "unfree" || modelData === "in Apps" || modelData === "recommended" || modelData === "other") ? Commons.Color.accent
                                           : root.dim
               anchors.verticalCenter: parent.verticalCenter
               color: Qt.rgba(tone.r, tone.g, tone.b, 0.15)
@@ -514,8 +520,11 @@ Item {
           // and the tab that needs saying most would be the one not saying
           // it. Flakes is handled above, ahead of `searching`, for the same
           // reason with a different shadow.
-          : root.model.tab === 2 ? "no packages in your nixarchy selection yet \u2014 / to search nixpkgs"
-          : root.model.tab === 3 ? "type to search NixOS options"
+          : root.model.tabName === "Find" ? "Type what you want, for example firefox, bluetooth or steam.\n\n"
+              + "Apps and Services: set up properly for you. Choose these first.\n"
+              + "Options: one NixOS setting.\nPackages: just the program."
+          : root.model.tabName === "Selection" ? "no packages in your nixarchy selection yet \u2014 / to search nixpkgs"
+          : root.model.tabName === "Options" ? "type to search NixOS options"
           : root.model.indexTab ? "type to search nixpkgs"
           : "nothing here yet"
       textFormat: Text.PlainText
@@ -637,6 +646,26 @@ Item {
         font.pixelSize: Style.font.title
         color: root.model && root.model.messageUrgent ? Commons.Color.urgent : root.fg
       }
+    }
+
+    // Find still lists apps and services when the rest is late or failed.
+    // With no rows at all the empty list says it instead.
+    Text {
+      objectName: "missingLine"
+      x: Style.space(10)
+      width: parent.width - Style.space(20)
+      visible: text.length > 0
+      text: {
+        const m = root.model
+        if (!m || m.tabName !== "Find" || !m.searching || list.count === 0) return ""
+        return m.searchLoading ? "Searching options and packages\u2026"
+             : m.searchError ? "Options and packages are missing: " + m.searchError : ""
+      }
+      textFormat: Text.PlainText
+      wrapMode: Text.Wrap
+      font.family: root.fontFamily
+      font.pixelSize: Style.font.title
+      color: root.model && root.model.searchError ? Commons.Color.urgent : root.dim
     }
 
     Text {
@@ -769,7 +798,7 @@ Item {
         elide: Text.ElideRight
         visible: root.model && root.model.indexStale
         text: root.model && typeof root.model.indexLine === "function"
-              ? root.model.indexLine(Date.now()) : "index stale \u2014 r to rebuild"
+              ? root.model.indexLine(Date.now(), root.typing) : "index stale \u2014 r to rebuild"
         textFormat: Text.PlainText
         font.family: root.fontFamily
         font.pixelSize: Style.font.title
@@ -802,10 +831,11 @@ Item {
           right: parent.right; rightMargin: Style.space(10)
           verticalCenter: parent.verticalCenter
         }
-        width: Math.min(implicitWidth, parent.width * 0.34)
+        width: Math.min(implicitWidth, parent.width * 0.36)
         horizontalAlignment: Text.AlignRight
         wrapMode: Text.Wrap
-        text: root.model && (root.model.busy || root.model.reindexing) ? "working\u2026" : "? keys   a apply   esc close"
+        text: root.model && (root.model.busy || root.model.reindexing) ? "working\u2026" : !root.typing ? "? keys   a apply   esc close"
+              : "\u2193 list   tab next   " + (root.model && root.model.naming ? "esc back" : root.model && root.model.query ? "esc clear" : "esc close")
         textFormat: Text.PlainText
         font.family: root.fontFamily
         font.pixelSize: Style.font.title
