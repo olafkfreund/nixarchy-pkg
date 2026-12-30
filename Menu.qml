@@ -287,14 +287,22 @@ Item {
               // One step back per press: a running check, the inspection,
               // then the field, then the menu. Clearing all at once loses a
               // flakeref somebody typed out by hand.
-              if (pkg.checkRunning) { pkg.cancelCheck(); event.accepted = true; return }
-              if (pkg.clearInspection()) { event.accepted = true; return }
+              var checking = pkg.checkRunning
+              if (checking) pkg.cancelCheck()
+              if (checking || pkg.clearInspection()) {
+                // Back to the field, where a ref is typed or edited.
+                if (pkg.flakeTab) search.forceActiveFocus()
+                event.accepted = true; return
+              }
               if (search.text.length > 0) {
                 search.text = "" ; pkg.setQuery("")
                 // and hand the keyboard back, or `?` and the single letters
                 // stay unreachable: they are all gated on the field NOT
                 // having it, and clearing the text never moved it before.
-                if (!pkg.flakeTab) root.focusList()
+                // Flakes is typed into, so there the field takes it back:
+                // its own handler let go before this key arrived (#117).
+                if (pkg.flakeTab) search.forceActiveFocus()
+                else root.focusList()
               }
               else root.close()
               event.accepted = true; return
@@ -303,8 +311,10 @@ Item {
             case Qt.Key_PageDown: pkg.moveCursor(10);  event.accepted = true; return
             case Qt.Key_PageUp:   pkg.moveCursor(-10); event.accepted = true; return
             case Qt.Key_Home:  pkg.cursor = 0; event.accepted = true; return
-            case Qt.Key_Left:  pkg.setTab(pkg.tab - 1); event.accepted = true; return
-            case Qt.Key_Right: pkg.setTab(pkg.tab + 1); event.accepted = true; return
+            // A field passes these on when its caret is already at the end;
+            // changing tab then would throw away what was typed (#117).
+            case Qt.Key_Left:  if (!search.activeFocus) pkg.setTab(pkg.tab - 1); event.accepted = true; return
+            case Qt.Key_Right: if (!search.activeFocus) pkg.setTab(pkg.tab + 1); event.accepted = true; return
             case Qt.Key_Tab:   pkg.setTab(pkg.tab + 1); event.accepted = true; return
             case Qt.Key_Backtab: pkg.setTab(pkg.tab - 1); event.accepted = true; return
             case Qt.Key_Return:

@@ -34,8 +34,8 @@ F2                         -> Open details for the selected row when available.
 ESCAPE                     -> Clear the search, then close the menu
 -- Flakes -------------------------
 RETURN                     -> On the Flakes tab with a flakeref typed, ask
-                              what that flake offers. Nothing is written,
-                              and nothing is built
+                              what that flake offers. Nothing is written. A
+                              few flakes have to build something to answer
 RETURN                     -> On a declared input, inspect it again
 RETURN                     -> On "declare this as an input", name it: the
                               field suggests the repository's name. RETURN
@@ -71,7 +71,12 @@ r  /  SHIFT + R            -> Rebuild the search index (about a minute)
 -- Option form --------------------
 SPACE                      -> Flip a boolean
 j  /  k                    -> Choose between an enum's alternatives
-j  /  k                    -> Move through package search results
+UP  /  DOWN                -> Move through package search results, and so do
+                              CTRL + K and CTRL + J. Plain letters are typed
+CTRL + N                   -> Set null, or take it back, where null is allowed
+DELETE                     -> On a boolean or an enum that is set, twice:
+                              remove it. In a field, clear the text and write
+                              it, then DELETE removes
 RETURN                     -> Write the value. On a multi-line value it is
                               a newline, and CTRL + RETURN writes
                               In package search, it writes the selected result

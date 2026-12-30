@@ -422,6 +422,7 @@ Singleton {
   // True when this press is the confirming one. armedPins stay set for
   // apply() / applyInTerminal() to read, and they disarm().
   function armApply(kind) {
+    if (applying) { message = "an apply is running \u2014 wait for it to finish"; return false }
     if (armingState === "armed" && kind === armedKind) {
       _applyArmTimer.stop()
       armingState = ""; armedApply = ""; message = ""

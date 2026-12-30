@@ -776,11 +776,10 @@ run_writer() {
 # The new state, plus what the writer said about getting there.
 state_with() {
   local ok=$1 message=$2
-  jq -n \
-    --argjson state "$(cmd_state)" \
-    --argjson ok "$ok" \
-    --arg message "$message" \
-    '$state + {ok: ($state.ok and $ok), message: $message}'
+  # Neither goes in an argument: one may hold 128 KB, and a jq that cannot
+  # start would report a finished write as interrupted (#117).
+  cmd_state | jq --argjson ok "$ok" --rawfile message <(printf '%s' "$message") \
+    '. + {ok: (.ok and $ok), message: $message}'
 }
 
 # The writer's exit code decides `ok`; the object is printed exactly once.
@@ -902,7 +901,8 @@ cmd_draft() {
 # Only the exact type grammar below gets a widget; other Nix types keep
 # their expression editor.
 opt_meta() {
-  local path=$1 scope=${2:-system} oj="" source=system has_pkgs=false result
+  local path=$1 scope=${2:-system} oj="" source=system has_pkgs=false result file=$APPS
+  [ "$scope" = system ] || file=$HOME_NIX
   options_resolve
   if [ -n "$OPT_DIR" ] && [ -f "$OPT_DIR/$scope.json" ]; then
     oj=$OPT_DIR/$scope.json; source=flake
@@ -910,12 +910,12 @@ opt_meta() {
     oj=$(searched optionsjson)
   fi
   if [ -z "$oj" ] || [ ! -f "$oj" ]; then printf 'null\n'; return 0; fi
-  if [ -f "$APPS" ]; then
-    result=$(NIXARCHY_APPS="$APPS" nix-instantiate --eval --readonly-mode -E \
+  if [ -f "$file" ]; then
+    result=$(NIXARCHY_APPS="$file" nix-instantiate --eval --readonly-mode -E \
       'builtins.hasAttr "pkgs" (builtins.functionArgs (import (builtins.toPath (builtins.getEnv "NIXARCHY_APPS"))))' 2>/dev/null 9>&- 8>&-) || result=false
     [ "$result" = true ] && has_pkgs=true
   fi
-  jq --arg p "$path" --arg scope "$scope" --arg source "$source" --argjson hasPkgs "$has_pkgs" '
+  jq --arg p "$path" --arg scope "$scope" --arg source "$source" --arg file "${file##*/}" --argjson hasPkgs "$has_pkgs" '
     def literal: if type == "object" then (.text // tostring) else tojson end;
     def alt: "\"(?:[^\"\\\\]|\\\\.)*\"|-?[0-9]+";
     def integer($x): $x | test("^(signed integer|unsigned integer, meaning >=0|positive integer, meaning >0|integer between -?[0-9]+ and -?[0-9]+ \\(both inclusive\\)|[0-9]+ bit unsigned integer; between -?[0-9]+ and -?[0-9]+ \\(both inclusive\\))$");
@@ -978,7 +978,7 @@ opt_meta() {
             nullable: ($t | startswith("null or ")),
             multiline: ($base == "strings concatenated with \"\\n\""),
             constraint: (if ($t | startswith("list of ")) or $scalar == "string" then constraint($itemType) else null end),
-            packageNote: (if ($t == "package" or $t == "null or package") and ($hasPkgs | not) then "apps.nix does not take pkgs, so a package is written as Nix here" else null end),
+            packageNote: (if ($t == "package" or $t == "null or package") and ($hasPkgs | not) then $file + " does not take pkgs, so a package is written as Nix here" else null end),
             min: $b[0], max: $b[1],
             choices: (if $listed then [ $base | ltrimstr("one of ") | scan(alt) ] else [] end),
             choicesUnavailable: (($base | startswith("one of ")) and ($listed | not)),
@@ -1748,10 +1748,14 @@ cmd_flake_remove() {
   # an empty answer here means "go ahead and remove it", so a match lost to
   # a pipe is a declaration removed while something still uses it.
   local used
-  used=$(find "$dir" -name '*.nix' -not -path '*/.git/*' -not -path '*/result*' \
+  # The slash follows a flake directory that is itself a symlink, as
+  # /etc/nixos often is; find follows no link below it, so `result` build
+  # links stay out. -xtype f keeps linked files and drops dangling links (#117).
+  used=$(find "${dir%/}/" -name .git -prune -o -name '*.nix' -xtype f \
     -exec awk -v n="$name" '
       BEGIN { re = "(^|[^A-Za-z0-9_'"'"'-])" n "([^A-Za-z0-9_'"'"'-]|$)" }
-      $0 ~ re && $0 !~ ("#@flake-input " n "$") { print FILENAME ":" FNR; exit }' {} +)
+      $0 ~ re && $0 !~ ("#@flake-input " n "$") { print FILENAME ":" FNR; exit }' {} +) ||
+    die "could not search every .nix file under $dir for '$name', so its declaration stays. Nothing was changed."
   used=${used%%$'\n'*}
   if [ -n "$used" ]; then
     die "'$name' is still referred to at $used, so removing its declaration could break evaluation. Take that reference out first -- or, if that line only mentions the name in a string or a comment, remove the input by hand."
@@ -2727,7 +2731,10 @@ cmd_apply() {
     nixarchy-apply --yes --no-preview "${pins[@]}" </dev/null 2>&1 |
     awk -v flag="$flag" '/is not what you checked/ { print > flag }
          { gsub(/\033\[[0-9;?]*[A-Za-z]/, ""); gsub(/\033[()][A-Za-z0-9]/, "")
-           sub(/.*\r/, ""); print; fflush() }'
+           sub(/.*\r/, "")
+           # Only the record below may start a line this way (#117).
+           if (index($0, "{\"nixarchyPkgApply\"") == 1) $0 = " " $0
+           print; fflush() }'
   statuses=("${PIPESTATUS[@]}")
   set -e -o pipefail
   rc=${statuses[0]}; filt=${statuses[1]}
@@ -2754,13 +2761,29 @@ cmd_reindex() {
   # terminal the picker fails ("inappropriate ioctl for device") and the
   # script still exits 0. So its status says nothing, and the stamp is the
   # judge. stderr is kept for the reason when the index is still stale.
-  local err facts opts
-  err=$(NIXARCHY_IN_PICKER=1 nixarchy-search --reindex </dev/null 2>&1 >/dev/null 9>&- 8>&-) || :
+  local err facts opts errfile rc=0 start=$SECONDS
+  private_dir APPLYDIR pkg-reindex; errfile=$APPLYDIR/err
+  NIXARCHY_IN_PICKER=1 setsid timeout -k 10 600 nixarchy-search --reindex \
+    </dev/null >/dev/null 2>"$errfile" 9>&- 8>&- &
+  CHILD=$!
+  wait "$CHILD" || rc=$?
+  CHILD=""
+  # 124: timeout ended it. 137 is timeout only once the time is up; sooner,
+  # something else killed the indexer.
+  local late=false
+  if [ "$rc" = 124 ] || { [ "$rc" = 137 ] && [ $((SECONDS - start)) -ge 600 ]; }; then late=true; fi
+  err=$(cat "$errfile")
   facts=$(index_facts)
   # The options come from the host's own flake. Reported beside the index,
   # never as the index failing.
   opts=$("$SELF" options refresh </dev/null 2>/dev/null) || opts=""
   jq -e . >/dev/null 2>&1 <<<"$opts" || opts='{"ok":false,"error":"options refresh gave no answer"}'
+  if $late; then
+    jq -nc --argjson index "$facts" --argjson options "$opts" \
+      '{ok: false, indexStale: ($index.status != "fresh"), index: $index, options: $options,
+        error: "rebuilding the search index took longer than 10 minutes and was stopped"}'
+    return 0
+  fi
   if jq -e '.status == "fresh"' <<<"$facts" >/dev/null; then
     jq -nc --argjson index "$facts" --argjson options "$opts" \
       '{ok: true, indexStale: false, index: $index, options: $options, message: "index rebuilt"}'

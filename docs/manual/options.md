@@ -46,7 +46,7 @@ with a label — an actual widget, when the type admits one.
 | `strings concatenated with "\n"` | A multi-line field that writes one escaped Nix string |
 | list of strings or integers | One item per line; `[ ]` writes an empty list |
 | package | A package search field, when `apps.nix` takes `pkgs` |
-| `null or` one of these types | The widget plus a `null` choice; `CTRL+N` toggles it |
+| `null or` one of these types, except a list | The widget plus a `null` choice; `CTRL+N` toggles it |
 | anything else | See below |
 
 The form shows the type, documentation, and default. Its footer shows the
@@ -115,13 +115,18 @@ is nix's own words rather than a guess at them.
 `RETURN` on an option that is already set opens the form on its value.
 Change it and press `RETURN`, and the line is replaced where it stands, in one
 step that either changes it or leaves the file exactly as it was. A value the
-widget cannot hold exactly — `lib.mkDefault true`, an expression — opens as its
-own text to edit.
+widget cannot hold exactly — `lib.mkDefault true`, an expression, a list with an
+empty item — opens as its own text to edit.
 
 ## Removing one
 
 `SPACE` on an option row that is already set removes it. The option reverts
 to its default, which is what it was before you touched it.
+
+The form removes it too. On a boolean or an enum, press `DELETE` twice. In a
+field, clear the text and write it: the form asks, and `DELETE` removes the
+option. Any other key goes back to the field, and `ESCAPE` closes the form and
+keeps the option.
 
 ## User scope
 
