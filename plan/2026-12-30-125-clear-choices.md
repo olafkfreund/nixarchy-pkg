@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 issue: 125
 tiers:
   1: "standard — a second key press before a write, with model and key tests"
