@@ -21,7 +21,7 @@ declining to do something is an answer.
 | | |
 | --- | --- |
 | `state` | Everything the panel draws: apps, services, packages, options, drafts |
-| `search <query> --kind pkg\|opt [--limit N]` | The index, ranked |
+| `search <query> --kind pkg\|opt\|app [--limit N]` | The index, ranked |
 | `search <query> --per-kind N` | The best N options and the best N packages, as Find shows them |
 | `toggle app\|service <id>` | What `SPACE` does |
 | `pkg add <attr> [--stable\|--unstable]` | What `RETURN` and `SHIFT+RETURN` do, but in one step: only the panel asks twice about a `broken` or `insecure` package |

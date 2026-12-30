@@ -37,12 +37,11 @@ top. Hovering highlights a row or tab. Press `F2` or click **Details**
 to open available details for the selected row, then use the arrows or
 Page Up and Page Down to read them.
 
-The box at the left of each row is the state, and it has three values rather
-than two:
+The box at the left of each row is the state, and it is one of these:
 
 | | |
 | --- | --- |
-| `■` | on |
+| `■` | on, or a package that is already in your selection |
 | `□` | off |
 | `·` | not a thing with two states — a package, a draft, a search result |
 | `≡` | a `.settings` attrset, which *configures* an app rather than being one |
@@ -80,7 +79,7 @@ and the placeholder says which:
   catalogue is a few dozen rows and you can see all of them, so filtering
   keeps the on/off state that a search result would not carry.
 - On **Selection** and **Options** it *searches the whole index* — about
-  113,000 packages and 25,000 options. That is a different operation, and it
+  115,000 packages and 26,000 options. That is a different operation, and it
   replaces the list rather than narrowing it.
 
 `ESCAPE` steps back one thing at a time: first it clears the search, then it

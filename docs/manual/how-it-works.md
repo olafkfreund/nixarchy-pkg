@@ -4,15 +4,16 @@ title: How it works
 
 # How it works
 
-Three files, a marker, and a boundary. Worth ten minutes once, because it
+A few files, a marker, and a boundary. Worth ten minutes once, because it
 answers most of the questions people arrive with.
 
-## The three files
+## The files
 
 ```
 ~/.config/nixarchy/apps.nix        packages, apps, options, drafts
 ~/.config/nixarchy/services.nix    services
 ~/.config/nixarchy/advanced.nix    the rest
+~/.config/nixarchy/home.nix        what you add in user scope, once you do
 ```
 
 They are yours. They are ordinary NixOS modules, fully populated with every
@@ -117,7 +118,7 @@ run `recover` (see [Troubleshooting](troubleshooting)).
 
 ## Where the writing happens
 
-Nowhere in this plugin, with one exception.
+Nowhere in this plugin, with two exceptions.
 
 `nixarchy-app-enable`, `nixarchy-pkg-add`, `nixarchy-opt-remove`,
 `nixarchy-apply` and the rest ship with nixarchy. They own marker placement,
@@ -126,5 +127,6 @@ check. This plugin calls them and draws the result — and it is told the new
 state rather than predicting it, because a panel that assumed success would
 sooner or later draw a lie.
 
-The exception is setting an option's value, which this plugin writes itself,
-with its own backup and its own parse check.
+The exceptions are setting an option's value and declaring a
+[flake input](flakes), which this plugin writes itself, with its own backup
+and its own checks.

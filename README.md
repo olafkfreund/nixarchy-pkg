@@ -13,8 +13,8 @@ chord and a list. This makes package management one too.
 ![Find: lazygit typed once, with the options and packages it matches](docs/img/00-find.png)
 
 **[See every surface →](assets/showcase/)** — Find, Apps, Services, nixpkgs search with
-unfree and curated flags, the NixOS option forms, the key sheet and the bar
-widget, all driven from the keyboard on a real machine.
+its warnings, the NixOS option forms, the key sheet and the bar widget, all
+driven from the keyboard in a virtual machine.
 
 ## What it does
 
@@ -49,6 +49,7 @@ The key asks twice. The first press says which channel, and that the
 `unfree`, `broken` and `insecure` flags on the row are *not* known for it -- they
 describe the package on the channel you are on, which is a different build
 of it. The second press adds it.
+
 ## Flakes
 
 Software that is not in nixpkgs and ships its own flake -- a Neovim

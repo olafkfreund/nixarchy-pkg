@@ -137,10 +137,31 @@ Revert the merge. The post can be edited, or deleted by the owner.
 
 ## Deviations
 
-None yet.
+- O3's `grep` was meant to prove that the script cannot touch the live desktop. The script does contain `hyprctl` (is the panel open?) and a shell restart (to load the plugin), but both run inside the virtual machine, through `guest`.
+- The modes are words, `stills` and `tour`, not `--stills`.
+- `09-` shows `programs.git.config`. `services.tailscale.extraUpFlags`, used at first, now has a list form, so it no longer shows the text box.
+- All numbered pictures were taken again, not only the ones that differ, so that one run made the whole set. The bar picture was cut by hand from the same virtual machine at double scale.
 
 ## Evidence
 
+- 1: `shellcheck tools/record-tour.sh` → clean
+- 1: `tools/record-tour.sh nope stills` → "no running virtual machine called 'nope'", exit 1
+- 1 red: a take before the panel was warmed up and the script waited after each key → typed text missing in the Find, risky, queued and flake scenes
+- 2: `tools/record-tour.sh pkg133 stills` → 17 stills; looked at on a contact sheet
+- 2: `tools/record-tour.sh pkg133 tour` → 53.24 s; looked at on a contact sheet
+- 3: link check of Markdown links and HTML `src`, `href`, `poster` → 111 targets, 0 broken
+- 3: `nix flake check` → all checks passed
+- O1: `ffprobe docs/img/tour.webm` → 920x624, 53.24 s; Find with Chrome above its package, the warning on cypress, lazygit queued, the option form, a flake inspected, the apply prompt, in that order
+- O2: `magick identify docs/img/0[89]-*.png` → 921x624; the bar picture is 440x112 and shows the badge
+- O3: `tools/record-tour.sh pkg133 stills` → every numbered picture except `11-`; the tour run writes `tour.webm`, `tour.gif` and `tour-poster.png`; for `grep`, see Deviations
+- O4: link check → 0 broken. Corrected statements:
+  - counts: packages 115,000, options 26,000, over 2,000 `services.*.enable`, more than 60 apps
+  - the line a pick writes is in the details, not on the row; an option row shows its description, not its type
+  - `RETURN` also turns an app on; `■` also marks a package already in the selection
+  - the bar icon is a parcel, not a snowflake; the tab is Selection, not Packages
+  - `home.nix` is one of the files, and declaring a flake input is a second write the plugin makes itself
+  - `search --kind app` exists; a stale index can hide warnings
+  - the pictures come from a virtual machine, and the tour starts on Find; its sizes and descriptions
 ## Review triage
 
 - codex-plan r1: 5 findings

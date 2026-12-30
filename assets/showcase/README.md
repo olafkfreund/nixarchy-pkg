@@ -1,8 +1,9 @@
 # nixarchy.pkg — a tour
 
 Every shot below is the real plugin, driven from the keyboard in a disposable
-NixOS virtual machine with a small sample selection. The option forms and the
-bar widget are older shots of a real machine.
+NixOS virtual machine with a small sample selection.
+
+![A tour of the panel](../../docs/img/tour.gif)
 
 ## Find
 
@@ -20,7 +21,8 @@ When a package has a proper app entry, the app comes with it, marked
 
 The curated catalogue by category, with each entry's note. `■` is on, `□`
 is off, `≡` is a `.settings` attrset — which configures an app rather than
-being one, so it has no on/off to offer.
+being one, so it has no on/off to offer. The details beside the list show the
+line a row writes.
 
 ![Apps](../../docs/img/01-apps.png)
 
@@ -34,25 +36,25 @@ keeps the enabled state a search result would not carry.
 ## Services
 
 The same, for services. Some are nixarchy bundles, some are the real
-upstream option — the line each writes is shown beside it.
+upstream option — the line in the details says which.
 
 ![Services](../../docs/img/03-services.png)
 
-## Packages
+## Selection
 
-`/` here searches the whole nixpkgs index instead. The placeholder changes
+The packages nixarchy manages for you. `/` here searches the whole nixpkgs index instead. The placeholder changes
 to say so.
 
 ![Packages](../../docs/img/04-packages-empty.png)
 
 Ranked by where the query landed — exact name, prefix, anywhere in the
-name, then the summary — because a plain substring match over 112,547
+name, then the summary — because a plain substring match over 115,000
 packages buries the obvious answer.
 
 ![Searching nixpkgs](../../docs/img/06-packages-search.png)
 
 `unfree`, `broken` and `insecure` are flagged before anything is queued, and
-`in Apps` warns that the app list already covers a name: the app row gets
+`in Apps` says that the app list already covers a name: the app row gets
 you the module, policies and defaults, where the bare package gets you a
 binary.
 
@@ -60,13 +62,14 @@ binary.
 
 ## Options
 
-Every NixOS option — 25,274 of them, including 1,276 `services.*.enable`.
+Every NixOS option — about 26,000 of them, including over 2,000
+`services.*.enable`.
 A service that is not in the curated catalogue is just options, and this
 is how you reach it.
 
 ![Options](../../docs/img/07-options-search.png)
 
-A boolean gets a real checkbox. The type, the documentation and the
+A boolean gets a real switch, and the form says which file it writes to. The type, the documentation and the
 default are read from `options.json`.
 
 ![A boolean option](../../docs/img/08-option-form-boolean.png)
@@ -123,7 +126,7 @@ the Learn menu uses, so there is one list rather than two that drift.
 
 ## In the bar
 
-A snowflake and a count of what is waiting for the next rebuild. A queued
+A parcel and a count of what is waiting for the next rebuild. A queued
 change is otherwise invisible: the file is edited and nothing is built.
 
 ![The bar widget](../../docs/img/11-bar-widget.png)
