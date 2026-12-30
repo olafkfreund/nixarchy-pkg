@@ -2761,21 +2761,24 @@ cmd_reindex() {
   # terminal the picker fails ("inappropriate ioctl for device") and the
   # script still exits 0. So its status says nothing, and the stamp is the
   # judge. stderr is kept for the reason when the index is still stale.
-  local err facts opts errfile rc=0
+  local err facts opts errfile rc=0 start=$SECONDS
   private_dir APPLYDIR pkg-reindex; errfile=$APPLYDIR/err
   NIXARCHY_IN_PICKER=1 setsid timeout -k 10 600 nixarchy-search --reindex \
     </dev/null >/dev/null 2>"$errfile" 9>&- 8>&- &
   CHILD=$!
   wait "$CHILD" || rc=$?
   CHILD=""
+  # 124: timeout ended it. 137 is timeout only once the time is up; sooner,
+  # something else killed the indexer.
+  local late=false
+  if [ "$rc" = 124 ] || { [ "$rc" = 137 ] && [ $((SECONDS - start)) -ge 600 ]; }; then late=true; fi
   err=$(cat "$errfile")
   facts=$(index_facts)
   # The options come from the host's own flake. Reported beside the index,
   # never as the index failing.
   opts=$("$SELF" options refresh </dev/null 2>/dev/null) || opts=""
   jq -e . >/dev/null 2>&1 <<<"$opts" || opts='{"ok":false,"error":"options refresh gave no answer"}'
-  # 124 and 137: timeout ended it, asked and forced.
-  if [ "$rc" = 124 ] || [ "$rc" = 137 ]; then
+  if $late; then
     jq -nc --argjson index "$facts" --argjson options "$opts" \
       '{ok: false, indexStale: ($index.status != "fresh"), index: $index, options: $options,
         error: "rebuilding the search index took longer than 10 minutes and was stopped"}'

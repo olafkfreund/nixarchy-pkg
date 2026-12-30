@@ -239,7 +239,9 @@ FocusScope {
       ? option.example : (option.default || "")
     if (option.widget === "list") {
       var defaultItems = parseList(String(option.default || ""), option.item)
-      if (defaultItems !== null && current.state !== "set" && !linesHold(defaultItems)) {
+      // A list the lines cannot hold stays Nix, or adding to it would lose the rest.
+      var fits = defaultItems === null ? !/^\s*\[/.test(String(option.default || "")) : linesHold(defaultItems)
+      if (current.state !== "set" && !fits) {
         forceScaffold = true
         scaffoldField.text = String(option.default)
       } else scaffoldField.text = defaultItems === null ? "" : (defaultItems.length ? defaultItems.join("\n") : "[ ]")
@@ -360,7 +362,7 @@ FocusScope {
   }
 
   function parseList(value, item) {
-    var outer = /^\[\s*(.*?)\s*\]$/.exec(value)
+    var outer = /^\[\s*([\s\S]*?)\s*\]$/.exec(value.trim())
     if (!outer) return null
     var body = outer[1], out = [], end = 0
     var token = /"(?:[^"\\$]|\$(?!\{)|\\(?:["\\nrt]|\$\{))*"|-?(?:0|[1-9][0-9]*)/g
@@ -607,6 +609,8 @@ FocusScope {
     if (root.armedRemove) {
       root.disarmRemove()
       root.focusEditor()
+      // Going on to commit() would only arm it again.
+      if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) { event.accepted = true; return }
     }
     if (root.option.nullable === true && event.key === Qt.Key_N && (event.modifiers & Qt.ControlModifier)) {
       root.nullSelected = !root.nullSelected; root.touched = true; event.accepted = true; return

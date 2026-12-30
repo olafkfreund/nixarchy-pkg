@@ -46,7 +46,7 @@ with a label — an actual widget, when the type admits one.
 | `strings concatenated with "\n"` | A multi-line field that writes one escaped Nix string |
 | list of strings or integers | One item per line; `[ ]` writes an empty list |
 | package | A package search field, when `apps.nix` takes `pkgs` |
-| `null or` one of these types | The widget plus a `null` choice; `CTRL+N` toggles it |
+| `null or` one of these types, except a list | The widget plus a `null` choice; `CTRL+N` toggles it |
 | anything else | See below |
 
 The form shows the type, documentation, and default. Its footer shows the

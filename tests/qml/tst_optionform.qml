@@ -765,6 +765,14 @@ TestCase {
     return [ { tag: "stored", option: { widget: "list", item: "string", current: { state: "set", value: '[ "one" "" "two" ]' } } },
              { tag: "default", option: { widget: "list", item: "string", default: '[ "one" "" "two" ]', current: { state: "absent" } } } ]
   }
+  function test_multiline_list_default_is_kept() {
+    open({ widget: "list", item: "string", default: '[\n  "one"\n  "two"\n]', current: { state: "absent" } })
+    compare(form.widget, "list"); compare(findChild(form, "scaffoldField").text, "one\ntwo")
+    init(); open({ widget: "list", item: "string", default: '[\n  "one"\n  ""\n]', current: { state: "absent" } })
+    compare(form.widget, "scaffold"); compare(findChild(form, "scaffoldField").text, '[\n  "one"\n  ""\n]')
+    init(); open({ widget: "list", item: "string", default: '[ "one" config.x ]', current: { state: "absent" } })
+    compare(form.widget, "scaffold"); compare(findChild(form, "scaffoldField").text, '[ "one" config.x ]')
+  }
   function test_list_with_a_blank_item_stays_nix(data) {
     open(data.option)
     compare(form.widget, "scaffold")
@@ -794,7 +802,11 @@ TestCase {
     field.text = ""
     keyClick(Qt.Key_Return, data.ctrl ? Qt.ControlModifier : Qt.NoModifier)
     verify(form.armedRemove)
-    // Any other key takes the prompt back and returns to the field.
+    // Any other key takes the prompt back and returns to the field, RETURN too.
+    keyClick(Qt.Key_Return)
+    verify(!form.armedRemove); tryCompare(field, "activeFocus", true); compare(writeProc(), null)
+    keyClick(Qt.Key_Return, data.ctrl ? Qt.ControlModifier : Qt.NoModifier)
+    verify(form.armedRemove)
     keyClick(Qt.Key_X)
     verify(!form.armedRemove); tryCompare(field, "activeFocus", true); compare(writeProc(), null)
     keyClick(Qt.Key_Return, data.ctrl ? Qt.ControlModifier : Qt.NoModifier)

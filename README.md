@@ -104,9 +104,8 @@ behind.
 ## The option forms, honestly
 
 Booleans, enums, integers, strings, packages and lists of strings or integers
-get a real widget, also when they may be `null`
-([the full table](docs/manual/options.md)). Attribute sets, submodules,
-functions and other lists do not: an option's
+get a real widget ([the full table](docs/manual/options.md)). Lists that may
+be `null`, other lists, attribute sets, submodules and functions do not: an option's
 value is arbitrary Nix, and a form that pretended otherwise would write
 plausible-looking wrong configuration. Those show the option's own example
 as a starting shape to edit.

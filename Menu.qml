@@ -290,8 +290,8 @@ Item {
               var checking = pkg.checkRunning
               if (checking) pkg.cancelCheck()
               if (checking || pkg.clearInspection()) {
-                // Back to the ref that was typed, which is still there to edit.
-                if (pkg.flakeTab && search.text.length > 0) search.forceActiveFocus()
+                // Back to the field, where a ref is typed or edited.
+                if (pkg.flakeTab) search.forceActiveFocus()
                 event.accepted = true; return
               }
               if (search.text.length > 0) {

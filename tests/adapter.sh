@@ -1931,6 +1931,10 @@ mkdir -p "$RCACHE/nixarchy"; printf 'pkg\ta\tb\t\tc\n' > "$RCACHE/nixarchy/index
 out=$(PATH="$DSTUB:$PATH" XDG_CACHE_HOME="$RCACHE" XDG_CONFIG_HOME="$DCFG" NIXARCHY_FLAKE="$RCACHE/no-flake" \
       "$ADAPTER" reindex 2>&1 || true)
 check "a reindex that timed out says so"            jq -e '.ok == false and .indexStale == false and (.error | contains("10 minutes"))' <<<"$out"
+printf '#!/bin/sh\nexit 137\n' > "$DSTUB/nixarchy-search"
+out=$(PATH="$DSTUB:$PATH" XDG_CACHE_HOME="$RCACHE" XDG_CONFIG_HOME="$DCFG" NIXARCHY_FLAKE="$RCACHE/no-flake" \
+      "$ADAPTER" reindex 2>&1 || true)
+check "one killed early is not called a timeout"    not grep -q '10 minutes' <<<"$out"
 rm -r "$RCACHE/nixarchy"; printf '#!/bin/sh\nexit 0\n' > "$DSTUB/nixarchy-search"
 # The index object (#69): how old, and what changed.
 # stub_search_vars DIR NIXPKGS -- a nixarchy-search the adapter can read

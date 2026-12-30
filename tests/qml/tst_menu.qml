@@ -445,6 +445,13 @@ TestCase {
   function test_arrows_on_the_list_still_change_tab() {
     fresh(); keyClick(Qt.Key_Right); compare(pkg.tab, 1); keyClick(Qt.Key_Left); compare(pkg.tab, 0)
   }
+  function test_escape_from_an_inspected_row_goes_to_the_field() {
+    fresh(); pkg.setTab(5); wait(10)
+    search.text = ""; menu.focusList(); pkg.inspected = { ok: true, ref: "github:a/b" }
+    verify(!search.activeFocus)
+    keyClick(Qt.Key_Escape)
+    compare(pkg.inspected, null); verify(search.activeFocus)
+  }
   function test_escape_on_flakes_stops_a_check_and_keeps_the_field() {
     fresh(); pkg.setTab(5); wait(10)
     search.forceActiveFocus(); search.text = "github:a/b"
