@@ -2,7 +2,6 @@ import QtQuick
 import Quickshell
 import qs.Commons
 import qs.Commons as Commons
-import qs.Ui
 
 // The list, drawn the same way whether it arrived on a chord or from the
 // bar. Flat: no shadows, no gradients, no rounded cards inside rounded

@@ -73,9 +73,41 @@
           shellcheck =
             pkgs.runCommand "nixarchy-pkg-shellcheck" { nativeBuildInputs = [ pkgs.shellcheck ]; }
               ''
-                shellcheck ${./bin/nixarchy-pkg} ${./bin/nixarchy-pkg-keys} ${./tests/adapter.sh}
+                shellcheck ${./bin/nixarchy-pkg} ${./bin/nixarchy-pkg-keys} ${./tests/adapter.sh} \
+                  ${./tests/qml-load.sh} ${./tools/record-tour.sh} ${./tests/fixtures/apply-1820.sh}
                 touch "$out"
               '';
+
+          nixfmt = pkgs.runCommand "nixarchy-pkg-nixfmt" { nativeBuildInputs = [ pkgs.nixfmt ]; } ''
+            nixfmt --check ${./flake.nix}
+            touch "$out"
+          '';
+
+          # shellcheck is on PATH, so actionlint reads the run: scripts too.
+          actionlint =
+            pkgs.runCommand "nixarchy-pkg-actionlint"
+              {
+                nativeBuildInputs = [
+                  pkgs.actionlint
+                  pkgs.shellcheck
+                ];
+              }
+              ''
+                actionlint ${./.github/workflows/ci.yml} ${./.github/workflows/pages.yml}
+                touch "$out"
+              '';
+
+          # Every file the manifest names is in the built plugin. The list is
+          # read first: a `for` over $(jq ...) would hide a jq that failed.
+          entry-points = pkgs.runCommand "nixarchy-pkg-entry-points" { nativeBuildInputs = [ pkgs.jq ]; } ''
+            built=${self.packages.${system}.default}
+            files=$(jq -er '.entryPoints | to_entries[].value' "$built/manifest.json")
+            [ -n "$files" ]
+            while IFS= read -r f; do
+              test -f "$built/$f" || { echo "missing entry point: $f" >&2; exit 1; }
+            done <<< "$files"
+            touch "$out"
+          '';
 
           # The manifest is what the shell validates at load, so a typo in it
           # is a plugin that silently never appears.
@@ -91,7 +123,7 @@
             touch "$out"
           '';
 
-          # qmllint proves the QML parses. These tests assert what
+          # qml-lint proves the QML parses and its types resolve. These tests assert what
           # PkgModel, Card, OptionForm, Panel and Menu do through inert
           # stubs that spawn nothing and decide nothing: tests hand them
           # a canned answer or a death. Menu uses PanelWindow as plain
@@ -112,7 +144,8 @@
                 printf '%s\n' 'Card 1.0 Card.qml' 'OptionForm 1.0 OptionForm.qml' \
                   'Panel 1.0 Panel.qml' 'Menu 1.0 Menu.qml' >> qmldir
                 cp ${./tests/qml/tst_pkgmodel.qml} tst_pkgmodel.qml
-                cp -r ${./tests/qml/imports} imports
+                cp -r ${./tests/qml/imports} imports; chmod u+w imports
+                cp -r ${./tests/qml/host/qs} imports/qs
                 # Qt's own modules are not on the path inside the sandbox --
                 # outside it the devShell supplies them, which is exactly the
                 # kind of difference a check should not depend on.
@@ -155,8 +188,9 @@
               '';
 
           # The adapter suite skips network and writable-store cases in the sandbox
-          # (NIXARCHY_PKG_TEST_OFFLINE). Catalogue sections need /etc/nixarchy;
-          # they and the live search-index section run only on a nixarchy machine.
+          # (NIXARCHY_PKG_TEST_OFFLINE). The catalogue sections use the template
+          # fixtures here and name each check that needs a nixarchy writer; the
+          # live search-index section runs only on a nixarchy machine.
           adapter =
             pkgs.runCommand "nixarchy-pkg-adapter-tests"
               {
@@ -187,25 +221,31 @@
                 touch "$out"
               '';
 
-          # ~2300 lines of QML and nothing parsed them: a syntax error
-          # shipped and failed at runtime in the shell, where the symptom is
-          # a plugin that silently never draws (#44).
+          # A syntax error, a type or module that does not resolve, or an
+          # unused import fails here, not at runtime in the shell, where the
+          # symptom is a plugin that silently never draws (#44, #120).
           #
-          # qmllint exits 255 on a syntax error and 0 on a clean file, and
-          # its import warnings do not affect that -- which is why they are
-          # not a gate here. qs.Commons and qs.Ui belong to the host shell
-          # and cannot resolve in this sandbox by design, so failing on them
-          # would mean deleting this check within a week.
+          # Quickshell's types are the real ones; only the shell's own qs.*
+          # modules are the tests' stand-ins. `unqualified` and
+          # `missing-property` stay off: about 300 hits, mostly from the
+          # host's untyped theme objects.
           #
-          # -I is for whoever reads a failure, not for the exit code: with
-          # it, two unresolvable host modules is a known condition; without
-          # it, three including QtQuick looks like a broken checker.
-          qml-syntax =
-            pkgs.runCommand "nixarchy-pkg-qml-syntax" { nativeBuildInputs = [ pkgs.qt6.qtdeclarative ]; }
+          # qmllint must come from the Qt that Quickshell was built with: a
+          # newer one reports false import errors.
+          qml-lint =
+            pkgs.runCommand "nixarchy-pkg-qml-lint" { nativeBuildInputs = [ pkgs.qt6.qtdeclarative ]; }
               ''
-                for f in ${./Menu.qml} ${./Panel.qml} ${./Card.qml} \
-                         ${./PkgModel.qml} ${./OptionForm.qml}; do
-                  qmllint -I "${pkgs.qt6.qtdeclarative}/lib/qt-6/qml" "$f" || exit 1
+                # One directory with the qmldir, or the PkgModel singleton does
+                # not resolve.
+                cp ${./qmldir} qmldir
+                cp ${./Menu.qml} Menu.qml; cp ${./Panel.qml} Panel.qml; cp ${./Card.qml} Card.qml
+                cp ${./PkgModel.qml} PkgModel.qml; cp ${./OptionForm.qml} OptionForm.qml
+                for f in *.qml; do
+                  qmllint --unqualified disable --missing-property disable \
+                    --import error --unresolved-type error --unused-imports error \
+                    -I ${./tests/qml/host} \
+                    -I "${pkgs.quickshell}/lib/qt-6/qml" \
+                    -I "${pkgs.qt6.qtdeclarative}/lib/qt-6/qml" "$f"
                 done
                 touch "$out"
               '';
@@ -266,7 +306,15 @@
               shellcheck
               jq
               qt6.qtdeclarative
+              nixfmt
+              actionlint
+              nixd
+              bash-language-server
             ];
+            # For qmlls and qmllint, both with -E.
+            shellHook = ''
+              export QML_IMPORT_PATH="${./tests/qml/host}:${pkgs.quickshell}/lib/qt-6/qml:${pkgs.qt6.qtdeclarative}/lib/qt-6/qml"
+            '';
           };
         }
       );
