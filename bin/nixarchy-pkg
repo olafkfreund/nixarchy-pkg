@@ -1207,6 +1207,28 @@ check_literal() {
   done
 }
 
+# refuse_unparseable FILE -- stop the write unless nix can parse FILE. Never inside $(...): die undoes the write.
+#
+# Nix's own words, not a guess at them. `--parse` also resolves names, so
+# the commonest failure here is not a syntax error at all: a value that
+# says `pkgs.foo` in a file whose header is `{ ... }:` fails with
+# "undefined variable 'pkgs'", and "that would have left the file
+# unparseable" sends the reader looking for a typo that is not there.
+refuse_unparseable() {
+  local file=$1 why
+  if ! why=$(exec 9>&-; nix-instantiate --parse "$file" 2>&1 >/dev/null); then
+    # One awk rather than `grep … | head -1`: grep exits 1 when nothing
+    # matches, and under `pipefail` that killed this function before the
+    # die() below could report anything -- the fallback on the next line
+    # has never once been reached. `head` closing the pipe could also take
+    # grep out with SIGPIPE on a long error, failing a match that DID
+    # happen. awk exits 0 either way, and a here-string leaves no pipeline
+    # to have a status at all.
+    why=$(awk '/^error:/ { print; exit }' <<<"$why")
+    die "that value was refused, so nothing was changed. ${why:-nix could not parse the result}"
+  fi
+}
+
 # Write a value for an option.
 #
 # The line is byte-exact and that is not style: nixarchy-opt-remove walks
@@ -1275,23 +1297,7 @@ cmd_opt_set() {
     die "could not find where to add $path in $TARGET -- its module does not close on a line of its own. Nothing was changed."
   fi
 
-  # Nix's own words, not a guess at them. `--parse` also resolves names, so
-  # the commonest failure here is not a syntax error at all: a value that
-  # says `pkgs.foo` in a file whose header is `{ ... }:` fails with
-  # "undefined variable 'pkgs'", and "that would have left the file
-  # unparseable" sends the reader looking for a typo that is not there.
-  local why
-  if ! why=$(exec 9>&-; nix-instantiate --parse "$tmp" 2>&1 >/dev/null); then
-    # One awk rather than `grep … | head -1`: grep exits 1 when nothing
-    # matches, and under `pipefail` that killed this function before the
-    # die() below could report anything -- the fallback on the next line
-    # has never once been reached. `head` closing the pipe could also take
-    # grep out with SIGPIPE on a long error, failing a match that DID
-    # happen. awk exits 0 either way, and a here-string leaves no pipeline
-    # to have a status at all.
-    why=$(awk '/^error:/ { print; exit }' <<<"$why")
-    die "that value was refused, so nothing was changed. ${why:-nix could not parse the result}"
-  fi
+  refuse_unparseable "$tmp"
 
   # cp, not mv: mv is rename(2), which replaces the target inode and takes
   # the 0600 mktemp gave us -- and the invoking user as owner -- with it. A
@@ -1363,18 +1369,7 @@ cmd_opt_replace() {
     die "could not find $path to replace after all. Nothing was changed."
   fi
 
-  local why
-  if ! why=$(exec 9>&-; nix-instantiate --parse "$tmp" 2>&1 >/dev/null); then
-    # One awk rather than `grep … | head -1`: grep exits 1 when nothing
-    # matches, and under `pipefail` that killed this function before the
-    # die() below could report anything -- the fallback on the next line
-    # has never once been reached. `head` closing the pipe could also take
-    # grep out with SIGPIPE on a long error, failing a match that DID
-    # happen. awk exits 0 either way, and a here-string leaves no pipeline
-    # to have a status at all.
-    why=$(awk '/^error:/ { print; exit }' <<<"$why")
-    die "that value was refused, so nothing was changed. ${why:-nix could not parse the result}"
-  fi
+  refuse_unparseable "$tmp"
 
   cp "$tmp" "$TARGET"   # not mv; see cmd_opt_set (#39)
   committed

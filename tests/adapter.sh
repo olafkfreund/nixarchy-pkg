@@ -191,6 +191,8 @@ check "the line kept its position" \
 before=$(md5sum < "$APPSNIX")
 out=$("$ADAPTER" opt replace services.openssh.ports 'pkgs.nonexistent-thing' 2>&1 || true)
 check "an unparseable value is refused"    jq -e '.ok == false' <<<"$out"
+check "with nix's own words"               jq -e '.error | startswith("that value was refused, so nothing was changed. error:")' <<<"$out"
+check "and no write is left open"          test ! -e "$XDG_STATE_HOME/nixarchy/pkg-recovery/open"
 check "and the file is byte-identical"     test "$(md5sum < "$APPSNIX")" = "$before"
 rm -rf "$CONFIG"
 
@@ -1131,9 +1133,13 @@ wcheck "nixarchy-opt-remove finds what we wrote" \
   jq -e '.options | map(.path) | index("services.openssh.settings.PermitRootLogin") | not' <<<"$rm_out"
 check "an empty value writes nothing" \
   jq -e '.message | contains("kept the default")' <<<"$("$ADAPTER" opt set services.journald.storage '')"
+before=$(md5sum <"$CONFIG/nixarchy/apps.nix")
 broken=$("$ADAPTER" opt set boot.kernelParams '[ "quiet"')
 check "a broken value is refused"      jq -e '.ok == false' <<<"$broken"
+check "in the words opt replace uses"  jq -e '.error | startswith("that value was refused, so nothing was changed. error:")' <<<"$broken"
 check "and the backup is restored"     nix-instantiate --parse "$CONFIG/nixarchy/apps.nix"
+check "byte for byte"                  test "$(md5sum <"$CONFIG/nixarchy/apps.nix")" = "$before"
+check "with no write left open"        test ! -e "$XDG_STATE_HOME/nixarchy/pkg-recovery/open"
 check "a duplicate path is refused"    jq -e '.ok == false' <<<"$("$ADAPTER" opt set networking.hostName '"z"')"
 rm -rf "$CONFIG"
 
