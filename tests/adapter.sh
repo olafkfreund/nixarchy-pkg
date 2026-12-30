@@ -13,6 +13,10 @@ readonly ADAPTER="${ADAPTER_OVERRIDE:-$HERE/bin/nixarchy-pkg}"
 TEMPLATES=/etc/nixarchy HAVE_WRITERS=true
 [ -d "$TEMPLATES" ] || { TEMPLATES=$HERE/tests/fixtures/templates HAVE_WRITERS=false
   echo "note: no /etc/nixarchy; using the template fixtures, without nixarchy's writers"; }
+# The skipped checks still make their calls, which must find no writer.
+if ! $HAVE_WRITERS && command -v nixarchy-app-enable nixarchy-pkg-add >/dev/null; then
+  echo "nixarchy's writers are on PATH but /etc/nixarchy is missing; not running" >&2; exit 1
+fi
 readonly TEMPLATES HAVE_WRITERS
 
 fails=0
@@ -1094,8 +1098,10 @@ wcheck "toggling back drops it" jq -e '.count == 1' <<<"$("$ADAPTER" pending)"
 # much its text moved. Topping a catalogue up appends commented rows, and
 # counting those reported sixteen things waiting to be built when the answer
 # was none.
+before_row=$("$ADAPTER" pending | jq .count)
 printf '\n    # newthing.enable = true;  #@ newthing\n' >> "$CONFIG/nixarchy/apps.nix"
-wcheck "a commented row is not a change" jq -e '.count == 1' <<<"$("$ADAPTER" pending)"
+# shellcheck disable=SC2016 # a jq variable, passed through --argjson.
+check "a commented row is not a change" jq -e --argjson n "$before_row" '.count == $n' <<<"$("$ADAPTER" pending)"
 fi
 rm -rf "$CONFIG" "$FLAKE"; unset NIXARCHY_FLAKE
 

@@ -313,7 +313,7 @@
             ];
             # For qmlls and qmllint, both with -E.
             shellHook = ''
-              export QML_IMPORT_PATH="$PWD/tests/qml/host:${pkgs.quickshell}/lib/qt-6/qml:${pkgs.qt6.qtdeclarative}/lib/qt-6/qml"
+              export QML_IMPORT_PATH="${./tests/qml/host}:${pkgs.quickshell}/lib/qt-6/qml:${pkgs.qt6.qtdeclarative}/lib/qt-6/qml"
             '';
           };
         }
