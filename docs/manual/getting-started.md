@@ -72,10 +72,12 @@ that file for you; nixarchy leaves it alone on purpose, and
 ## The whole loop, in under a minute
 
 <video src="../img/tour.webm" autoplay loop muted playsinline width="620"
-       aria-label="The six tabs, a search of nixpkgs, a package queued, and a flake's modules listed">
+       aria-label="The list tabs, a search of nixpkgs, a package queued, and a flake's modules listed">
   <img src="../img/tour.gif" width="620"
-       alt="The six tabs, a search of nixpkgs, a package queued, and a flake's modules listed">
+       alt="The list tabs, a search of nixpkgs, a package queued, and a flake's modules listed">
 </video>
+
+The recording is from before the Find tab, so it starts on Apps.
 
 Nothing in that recording was installed. A package was picked, the footer
 said *1 change queued*, and that is where it stopped — the rebuild is the
@@ -85,9 +87,9 @@ next keystroke and a deliberate one.
 
 Open it. `SUPER+ALT+N`, or the menu row.
 
-1. Press `l` twice, or `→` twice, to reach **Selection**.
-2. Press `/` and type `ripgrep`.
-3. Press `RETURN` on the row you want.
+1. Type `ripgrep`. The menu opens on **Find**, ready for it.
+2. Press `↓` until the cursor is on `ripgrep` under **Packages**.
+3. Press `RETURN`.
 
 Nothing has been installed. Look at the bottom of the card: it now says
 **1 change queued**, and there is a number in your bar. What happened is
@@ -100,7 +102,8 @@ ripgrep  #@pkg ripgrep
 That is the whole of it. A file you own, one line, with a marker saying who
 wrote it.
 
-4. Press `a`, and `a` again. The first press reads the queue ("reading the
+4. Press `a`, and `a` again. This works from the list, so press `↓` first if
+   the cursor is still in the search field. The first press reads the queue ("reading the
    queue…") and then says what will happen -- "a again to rebuild: 1 change"
    -- and any other key cancels it.
 

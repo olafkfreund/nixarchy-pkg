@@ -4,7 +4,7 @@ title: Apps and services
 
 # Apps and services
 
-The first two tabs are a catalogue: about 64 apps and a set of services that
+The **Apps** and **Services** tabs are a catalogue: about 64 apps and a set of services that
 nixarchy knows how to install *properly*, rather than as a bare binary.
 
 ![Apps, by category](../img/01-apps.png)

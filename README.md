@@ -10,14 +10,17 @@ nixarchy otherwise means a floating terminal and an fzf picker, or editing
 line. Every other surface on the desktop — the menu, herdr, nixi — is a
 chord and a list. This makes package management one too.
 
-![the menu](assets/screenshot.png)
+![Find: chrome typed once, with the app, options and packages it matches](docs/img/00-find.png)
 
-**[See every surface →](assets/showcase/)** — Apps, Services, nixpkgs search with
+**[See every surface →](assets/showcase/)** — Find, Apps, Services, nixpkgs search with
 unfree and curated flags, the NixOS option forms, the key sheet and the bar
 widget, all driven from the keyboard on a real machine.
 
 ## What it does
 
+- **Find** — type once and see every way to get something: apps, services,
+  options and packages, best first. When a package has a proper app entry, the
+  app is listed first and marked `recommended`.
 - **Apps and Services** — the curated catalogue by category, with each entry's
   note, showing what is on, off and queued. `SPACE` toggles.
 - **Selection** — the packages nixarchy manages, and `/` to search the whole

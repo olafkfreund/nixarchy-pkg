@@ -4,18 +4,19 @@ title: The menu
 
 # The menu
 
-One card, seven tabs, a list, and the workflow status at the bottom. Everything in this
+One card, eight tabs, a list, and the workflow status at the bottom. Everything in this
 manual happens on this surface, so it is worth thirty seconds.
 
-![The menu, on the Apps tab](../img/01-apps.png)
+![The menu, on the Find tab](../img/00-find.png)
 
 ## The tabs
 
-`h` and `l`, or `←` and `→`, or `TAB`. They are positional, so learning
-"Selection is the third one" survives a rename.
+`TAB` and `SHIFT+TAB` work everywhere. In the list, `h` and `l` or `←` and
+`→` do the same.
 
 | Tab | What it lists |
 | --- | --- |
+| **Find** | Everything that matches what you type, from the next four |
 | **Apps** | The curated catalogue — things nixarchy knows how to install properly |
 | **Services** | The same, for daemons |
 | **Selection** | The packages nixarchy manages for you, and `/` searches all of nixpkgs |
@@ -53,8 +54,27 @@ answers the question itself instead of letting the writer refuse.
 
 ## Finding things
 
-`/` focuses the search box. What it does depends on the tab, and the
-placeholder says which:
+The menu opens on **Find**, ready to type. You do not have to know whether
+something is an app, a service, an option or a package. The groups are always
+in this order, and it is the order to choose in:
+
+1. **Apps** and **Services** are set up for you, with their module and
+   defaults.
+2. **Options** are single NixOS settings.
+3. **Packages** are just the program.
+
+`recommended` marks an app when one of its packages matches. The app is listed
+even when its own name does not match what you typed. Each row does what it
+does on its own tab. Options and packages arrive a moment after the apps, and
+the row you selected stays selected.
+
+![Google Chrome: the app is recommended above the bare package](../img/18-find-app.png)
+
+While you type, letters go into the field. Press `↓` to move to the list, where
+keys such as `a` and `?` work.
+
+On the other tabs `/` focuses the search box. What it does depends on the tab,
+and the placeholder says which:
 
 - On **Apps** and **Services** it *filters what is already listed*. The
   catalogue is a few dozen rows and you can see all of them, so filtering
@@ -65,7 +85,8 @@ placeholder says which:
 
 `ESCAPE` steps back one thing at a time: first it clears the search, then it
 closes the menu. It does not do both at once, because doing both loses a
-query you just typed.
+query you just typed. On Find the field keeps the keyboard, ready for the next
+search.
 
 ## The footer
 

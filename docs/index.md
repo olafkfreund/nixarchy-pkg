@@ -28,18 +28,18 @@ it rolls back.
 <h2>Getting lazygit without opening an editor</h2>
 <p>I want lazygit. I don't know whether it's in nixpkgs, and I don't want to
 open a <code>.nix</code> file to find out. Every screenshot below is the real
-menu on a real laptop, driven from the keyboard.</p>
+menu, driven from the keyboard.</p>
 
 <section class="scene">
-  <a href="img/06-packages-search.png"><img src="img/06-packages-search.png" width="921" height="624" loading="lazy"
-       alt="The Selection tab with lazygit typed in the search field; lazygit is the first result, above yaziPlugins.lazygit and vimPlugins.lazygit-nvim"></a>
+  <a href="img/00-find.png"><img src="img/00-find.png" width="921" height="624" loading="lazy"
+       alt="The Find tab with lazygit typed in the search field; the results are grouped into options and packages, and lazygit is the first package"></a>
   <div>
     <div class="step">1 · Find it</div>
-    <h3>Search the whole of nixpkgs</h3>
-    <p><code>SUPER ALT N</code> opens the menu, <code>/</code> searches.
-    On Selection the search covers every package in nixpkgs, ranked so the
-    exact name comes first rather than buried under everything that happens
-    to contain it.</p>
+    <h3>Type once, search everything</h3>
+    <p><code>SUPER ALT N</code> opens the menu, ready to type. Find lists apps
+    and services that are set up for you first, then NixOS options, then every
+    package in nixpkgs, with the exact name before everything that happens to
+    contain it.</p>
   </div>
 </section>
 
@@ -71,8 +71,8 @@ menu on a real laptop, driven from the keyboard.</p>
 </section>
 
 <section class="scene">
-  <a href="img/17-queued.png"><img class="foot" src="img/17-queued.png" width="1100" height="842" loading="lazy"
-       alt="A package just added: the footer reads 'hello, added' and '1 change queued'"></a>
+  <a href="img/17-queued.png"><img class="foot" src="img/17-queued.png" width="921" height="624" loading="lazy"
+       alt="A package just added: the message reads 'lazygit added' and the footer counts 7 changes queued"></a>
   <div>
     <div class="step">4 · See what's waiting</div>
     <h3>Queued, not installed</h3>
@@ -84,8 +84,8 @@ menu on a real laptop, driven from the keyboard.</p>
 </section>
 
 <section class="scene">
-  <a href="img/15-apply-confirm.png"><img class="foot" src="img/15-apply-confirm.png" width="1100" height="842" loading="lazy"
-       alt="The apply prompt: 'a again to rebuild the system — any other key cancels', with 1 change queued"></a>
+  <a href="img/15-apply-confirm.png"><img class="foot" src="img/15-apply-confirm.png" width="921" height="624" loading="lazy"
+       alt="The apply prompt: 'a again to rebuild: 6 changes -- any other key cancels'"></a>
   <div>
     <div class="step">5 · Apply, asked twice</div>
     <h3>One key, then the same key again</h3>
@@ -112,32 +112,32 @@ menu on a real laptop, driven from the keyboard.</p>
 
 <div class="grid3">
   <figure>
-    <img src="img/01-apps.png" width="1100" height="842" loading="lazy"
-         alt="The Apps tab: the curated catalogue, each app with its note or the line it writes">
+    <img src="img/01-apps.png" width="921" height="624" loading="lazy"
+         alt="The Apps tab: the curated catalogue, each app with its note and tags such as unfree">
     <figcaption>Apps: the curated catalogue, on and off.</figcaption>
   </figure>
   <figure>
-    <img src="img/03-services.png" width="1100" height="842" loading="lazy"
-         alt="The Services tab: flatpak, syncthing, graphics32 and openssh, each with a note">
+    <img src="img/03-services.png" width="921" height="624" loading="lazy"
+         alt="The Services tab: devenv, podman, flatpak, syncthing and more, each with a note">
     <figcaption>Services, with what each one actually does.</figcaption>
   </figure>
   <figure>
-    <img src="img/02-apps-filter.png" width="1100" height="842" loading="lazy"
+    <img src="img/02-apps-filter.png" width="921" height="624" loading="lazy"
          alt="The Apps tab filtered by 'term': Alacritty, Foot, Ghostty and Kitty">
     <figcaption><code>/</code> filters what's already listed.</figcaption>
   </figure>
   <figure>
-    <img src="img/13-flakes.png" width="1100" height="842" loading="lazy"
-         alt="The Flakes tab inspecting github:nix-community/nixvim: two nixosModules, seven packages, and module namespaces that exist but cannot be read">
+    <img src="img/13-flakes.png" width="921" height="624" loading="lazy"
+         alt="The Flakes tab inspecting a local flake, my-neovim: two nixosModules, three packages, an overlay, and homeManagerModules, which exist but cannot be read">
     <figcaption>Flakes: what a flake offers, before you add it.</figcaption>
   </figure>
   <figure>
-    <img src="img/14-flake-name-confirm.png" width="1100" height="842" loading="lazy"
-         alt="Naming a flake input: the field suggests 'nixvim', and the row reads 'declare github:nix-community/nixvim as inputs.nixvim — RETURN declares, ESC goes back'">
+    <img src="img/14-flake-name-confirm.png" width="921" height="624" loading="lazy"
+         alt="Naming a flake input: the field suggests 'my-neovim', and the row reads 'declare path:/home/dev/src/my-neovim as inputs.my-neovim — RETURN declares'">
     <figcaption>The input is named from the repo, and you confirm it.</figcaption>
   </figure>
   <figure>
-    <img src="img/07-options-search.png" width="1100" height="842" loading="lazy"
+    <img src="img/07-options-search.png" width="921" height="624" loading="lazy"
          alt="The Options tab searched for tailscale: services.tailscale options, each with its description">
     <figcaption>Every NixOS option, searchable.</figcaption>
   </figure>
