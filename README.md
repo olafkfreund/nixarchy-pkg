@@ -24,7 +24,8 @@ widget, all driven from the keyboard on a real machine.
   nixpkgs index for more, with `unfree`, `broken` and `insecure` flagged
   before anything is queued, and a warning when the curated app list already
   covers a name (the app row gets you the module; the bare package gets you a
-  binary).
+  binary). A broken or insecure
+  package takes a second press; for a covered one, that press opens the app.
 - **Options** — every NixOS option, with its type, default and documentation,
   and a form built from the declared type.
 - **Drafts** — derivations for software nixpkgs does not carry.

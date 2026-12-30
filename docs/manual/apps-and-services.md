@@ -27,6 +27,9 @@ NixOS equivalent and say so in the row rather than pretending.
 Each row shows the line it will write. That is not decoration — it is how you
 tell a module row from a package row before you pick it.
 
+A row marked **`unfree`** has a licence that is not free, the same mark as in
+package search.
+
 ## Turning one on
 
 `SPACE`, on the row under the cursor.

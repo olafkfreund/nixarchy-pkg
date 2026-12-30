@@ -154,6 +154,7 @@ Item {
 
   Connections {
     target: PkgModel
+    function onAppShown(id) { search.text = id }
     // Only fired when naming was abandoned by leaving the tab. ESC goes
     // through the handler below, which puts the flakeref BACK in the field
     // on purpose -- so this cannot be a plain naming-changed watcher (#43).
@@ -255,6 +256,10 @@ Item {
           const channelKey = (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
             && (event.modifiers === Qt.ShiftModifier || event.modifiers === (Qt.ShiftModifier | Qt.KeypadModifier))
           if (pkg.armedChannel !== "" && !modifier && !channelKey)
+            pkg.disarmChannel()
+          if (pkg.ignoresHeldKey(event.key, event.isAutoRepeat)) { event.accepted = true; return }
+          if (pkg.armedAdd !== "" && !modifier && event.key !== Qt.Key_Return
+              && event.key !== Qt.Key_Enter && event.key !== Qt.Key_Space)
             pkg.disarmChannel()
           if ((pkg.armedApply !== "" || pkg.armingState === "reading")
               && event.key !== Qt.Key_A && !modifier)
@@ -448,6 +453,9 @@ Item {
           foreground: Commons.Color.menu.text
           onTextChanged: pkg.setQuery(text)
           Keys.onPressed: function (event) {
+            // Caret keys end here, so they cancel a first press here too.
+            if (event.key === Qt.Key_Left || event.key === Qt.Key_Right || event.key === Qt.Key_Home || event.key === Qt.Key_End)
+              pkg.disarmChannel()
             switch (event.key) {
               case Qt.Key_F2:
               case Qt.Key_F3:
@@ -488,6 +496,7 @@ Item {
           }
           visible: !pkg.showingLog && !root.keysOpen && pkg.detailText === ""
           model: pkg
+          typing: search.activeFocus
           maxHeight: surface.height - surface.padding * 2 - search.height
           onRequestActivate: root.activateRow()
           onRequestDetails: root.showDetails()

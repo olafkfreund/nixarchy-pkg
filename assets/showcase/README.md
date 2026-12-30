@@ -42,11 +42,11 @@ packages buries the obvious answer.
 ![Searching nixpkgs](06-packages-search.png)
 
 `unfree`, `broken` and `insecure` are flagged before anything is queued, and
-`curated:` warns that the app list already covers a name: the app row gets
+`in Apps` warns that the app list already covers a name: the app row gets
 you the module, policies and defaults, where the bare package gets you a
 binary.
 
-![unfree and curated](05-packages-unfree.png)
+![unfree and in Apps](05-packages-unfree.png)
 
 ## Options
 

@@ -13,6 +13,8 @@ Item {
   id: root
 
   property var model: null
+  // The search field has the keyboard, so single letters and SPACE are text.
+  property bool typing: false
   property real maxHeight: 0
 
   readonly property color fg: Commons.Color.menu.text
@@ -45,19 +47,69 @@ Item {
   function rowColor(row) {
     if (row.scope === "user" && model && !model.userScope.available) return dim
     if (row.kind === "declared" && row.mine === false) return dim
+    if (row.kind === "note") return dim
+    if (row.kind === "declare") return Commons.Color.accent
     if (!model || !model.queueTab) return fg
     if (row.kind === "conflict" || (row.kind === "check" && row.verdict === "fails"))
       return Commons.Color.urgent
     if (row.kind === "check") return Commons.Color.accent
-    if (row.kind === "note" || row.kind === "writing") return dim
+    if (row.kind === "writing") return dim
     return fg
   }
 
   // The tags a row draws: its own flags, then its channel when it has one.
   // Only Selection rows carry a channel, so no other tab's rows change (#71).
+  // The catalogue says unfree at the start of a note; an index row has a flag.
   function tagsOf(row) {
-    return (row.flags || []).concat(row.channel ? [row.channel] : [])
+    return (/^unfree\b/.test(row.note || "") ? ["unfree"] : [])
+      .concat((row.flags || []).map(f => f.indexOf("curated:") === 0 ? "in Apps" : f))
+      .concat(row.channel ? [row.channel] : [])
       .concat(row.scope === "user" ? ["user"] : [])
+  }
+
+  // The option docs' {command}`git` as plain words, as the form shows it.
+  function plain(text) { return String(text || "").replace(/\{[a-z]+\}`([^`]*)`/g, "$1") }
+
+  // A search row knows nothing of the selection, so it is looked up here.
+  readonly property var selectedNames: new Set((packageSearch && model.state && model.state.packages || []).map(p => p.attr))
+
+  // What the keys do on the current row, following the guards in the model
+  // and Menu.qml. RETURN works from the search field too; SPACE and letters
+  // only from the list.
+  readonly property string keyHint: {
+    const m = root.model, r = currentRow
+    if (!m || m.naming) return ""
+    const list = key => root.typing ? "" : key
+    const keys = (...parts) => parts.filter(p => p).join("   ")
+    // A typed reference takes RETURN; the row keeps its other keys.
+    const typed = m.flakeTab && !m.inspected && m.query.length > 0 ? "Return Inspect" : ""
+    const checks = m.queueTab && !m.checkRunning && !m.applying ? list("C Check   Shift+C Dry run") : ""
+    if (!r) return typed || checks
+    if (r.scope === "user" && !m.userScope.available) return ""
+    switch (m.tab) {
+      case 0:
+      case 1: return r.settings === true ? "" : r.enabled ? "Return Turn off" : "Return Turn on"
+      case 2: {
+        if (!m.searching) return "Return Remove"
+        if ((r.flags || []).some(f => f.indexOf("curated:") === 0)) return "Return Show in Apps"
+        const mine = m.state ? m.state.channel : ""
+        const other = mine === "unstable" ? "stable" : mine === "stable" ? "unstable" : ""
+        return keys("Return Queue for system",
+                    m.userScope.available ? "Ctrl+Return Queue for user" : "",
+                    other ? "Shift+Return From " + other + " (separate download)" : "")
+      }
+      case 3: return keys("Return Edit", m.searching ? "" : list("Space Remove"))
+      case 4: return "Return Mark as reviewed"
+      case 5:
+        if (r.kind === "declare") return "Return Name it"
+        if (r.kind === "module" || r.kind === "package" || r.kind === "overlay") return "Return Show how to use"
+        if (r.kind !== "declared") return typed
+        return keys(typed || r.flake === false || r.follows || r.inspectable === false ? typed : "Return Inspect",
+                    r.mine === false ? "" : list("Space Remove"),
+                    r.follows || r.locked === false ? "" : list("U Update"))
+      case 6: return keys(r.path ? "Return Open file" : r.detail ? "Return Show details" : "", checks)
+    }
+    return ""
   }
 
   // The row under the cursor, and what the pane beside the list says about
@@ -71,7 +123,7 @@ Item {
     if (r.scope === "user" && root.model && !root.model.userScope.available)
       return root.model.userScope.reason
     if (typeof r.preview === "string")
-      return r.preview.split("\n")
+      return plain(r.preview).split("\n")
               .filter(l => !l.trim().startsWith("ctrl-")).join("\n")
     if (root.model && root.model.tab <= 1) {
       // Groups, blank line between: a missing field must not leave a gap.
@@ -88,8 +140,12 @@ Item {
   readonly property bool packageSearch: Boolean(model && model.tab === 2 && model.searching)
   readonly property string scopeStatus: {
     if (!packageSearch || !model.userScope) return ""
-    return model.userScope.available ? (model.userScope.note || "")
+    const scope = model.userScope.available ? (model.userScope.note || "")
       : "User scope unavailable: " + model.userScope.reason
+    // With no index at all there are no results to be wrong about.
+    const stale = model.indexStale && !(model.index && model.index.status === "missing")
+      ? "Warnings may be missing: the search index is old. " + (typing ? "Esc, then R" : "R") + " rebuilds it." : ""
+    return [stale, scope].filter(t => t).join("\n")
   }
 
   readonly property real rowHeight: Math.round(Style.font.heading * 2.2)
@@ -267,6 +323,7 @@ Item {
       required property int index
       required property var modelData
       readonly property bool current: index === list.currentIndex
+      readonly property bool inSelection: root.packageSearch && root.selectedNames.has(modelData.name)
 
       width: list.width
       height: root.rowHeight
@@ -305,14 +362,14 @@ Item {
           // Glyphs as \u escapes, so the source survives an editor or a
           // patch that mangles them.
           text: modelData.settings === true      ? "\u2261"
-              : modelData.set === true           ? "\u25a0"
+              : modelData.set === true || inSelection ? "\u25a0"
               : modelData.set === false          ? "\u25a1"
               : modelData.enabled === undefined  ? "\u00b7"
               : modelData.enabled                ? "\u25a0" : "\u25a1"
           textFormat: Text.PlainText
           font.family: root.fontFamily
           font.pixelSize: Style.font.heading
-          color: modelData.set === true || modelData.enabled ? Commons.Color.menu.selectedText : root.dim
+          color: modelData.set === true || inSelection || modelData.enabled ? Commons.Color.menu.selectedText : root.dim
         }
 
         // The column is reserved while the picture loads or is missing, so
@@ -378,7 +435,7 @@ Item {
             Rectangle {
               required property string modelData
               readonly property color tone: (modelData === "broken" || modelData === "insecure") ? Commons.Color.urgent
-                                          : (modelData === "unfree" || modelData === "other") ? Commons.Color.accent
+                                          : (modelData === "unfree" || modelData === "in Apps" || modelData === "other") ? Commons.Color.accent
                                           : root.dim
               anchors.verticalCenter: parent.verticalCenter
               color: Qt.rgba(tone.r, tone.g, tone.b, 0.15)
@@ -417,10 +474,10 @@ Item {
           text: modelData.kind === "declared" && modelData.mine === false
               ? "(not written by this tool)"
               : modelData.type !== undefined && modelData.type !== ""
-              ? (modelData.summary || "") + "  \u00b7  " + modelData.type
+              ? root.plain(modelData.summary) + "  \u00b7  " + modelData.type
                 + (modelData.set === true && typeof modelData.current === "string" ? "  =  " + modelData.current : "")
               : (modelData.version ? modelData.version + "  " : "")
-                + (modelData.summary || modelData.note || modelData.type || "")
+                + (modelData.summary || (modelData.note || "").replace(/^unfree\b[\s\u2014]*/, "") || modelData.type || "")
           textFormat: Text.PlainText
           font.family: root.fontFamily
           font.pixelSize: Style.font.title
@@ -606,10 +663,7 @@ Item {
         visible: text.length > 0
         width: Math.min(implicitWidth, parent.width)
         wrapMode: Text.Wrap
-        text: root.packageSearch
-          ? (root.currentRow ? "Return Queue for system"
-              + (root.model.userScope.available ? "   Ctrl+Return Queue for user" : "") : "")
-          : root.model && root.model.queueTab ? "C Check   Shift+C Dry run" : ""
+        text: root.keyHint
         textFormat: Text.PlainText
         font.family: root.fontFamily
         font.pixelSize: Style.font.title

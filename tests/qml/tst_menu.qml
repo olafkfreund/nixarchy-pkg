@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Window
 import QtTest
+import Quickshell
 
 TestCase {
   name: "Menu"
@@ -322,6 +323,155 @@ TestCase {
     keys.forceActiveFocus()
     keyClick(Qt.Key_Return, Qt.ControlModifier)
     compare(pkg._writer.command.slice(1), ["pkg", "add", "--scope", "user", "git"])
+  }
+  function riskyRows() {
+    fresh()
+    pkg.setTab(2)
+    pkg.query = "x"; pkg.userScope = {available:true, reason:""}
+    pkg.results = [{kind:"pkg", name:"p", scope:"system", flags:["broken"]}, {kind:"pkg", name:"q", scope:"system", flags:["broken"]}]
+    keys.forceActiveFocus()
+    wait(30)
+  }
+  function test_risky_package_needs_a_second_press_data() {
+    return [{ tag: "return", key: Qt.Key_Return, mod: Qt.NoModifier, scope: "system" },
+            { tag: "space", key: Qt.Key_Space, mod: Qt.NoModifier, scope: "system" },
+            { tag: "ctrl", key: Qt.Key_Return, mod: Qt.ControlModifier, scope: "user" }]
+  }
+  function test_risky_package_needs_a_second_press(data) {
+    riskyRows()
+    keyClick(data.key, data.mod)
+    verify(!pkg._writer.running); compare(pkg.armedAdd, data.scope + ":p")
+    keyClick(data.key, data.mod)
+    compare(pkg._writer.command.slice(1), ["pkg", "add", "--scope", data.scope, "p"])
+  }
+  function test_an_apps_package_opens_the_app() {
+    fresh()
+    pkg.setTab(2); search.text = "chrome"
+    pkg.state = { apps: [{ id: "a", label: "A", enabled: false }, { id: "chrome", label: "Chrome (Browser)", enabled: false }] }
+    pkg.results = [{kind:"pkg", name:"google-chrome", scope:"system", flags:["curated:chrome"]}]
+    search.forceActiveFocus(); wait(30)
+    keyClick(Qt.Key_Return); keyClick(Qt.Key_Return)
+    compare(pkg.tab, 0); compare(search.text, "chrome"); verify(!search.activeFocus)
+    compare(sent(), ""); compare(hint(), "Return Turn on")
+    keyClick(Qt.Key_Return)
+    compare(sent(), "toggle app chrome")
+  }
+  function test_return_then_space_is_the_same_action() {
+    riskyRows()
+    keyClick(Qt.Key_Return); keyClick(Qt.Key_Space)
+    compare(pkg._writer.command.slice(1), ["pkg", "add", "--scope", "system", "p"])
+  }
+  function test_risky_package_other_keys_cancel() {
+    riskyRows()
+    keyClick(Qt.Key_Return)
+    compare(pkg.armedAdd, "system:p")
+    keyClick(Qt.Key_Question)
+    compare(pkg.armedAdd, ""); compare(pkg.message, "")
+  }
+  function test_risky_package_click_explains_first() {
+    riskyRows()
+    var row = walk(keys, function (o) { return o.modelData !== undefined && o.modelData.name === "q" && o.current !== undefined })[0]
+    verify(row)
+    mouseClick(row)
+    verify(!pkg._writer.running); compare(pkg.armedAdd, "system:q")
+    wait(500)
+    mouseClick(row)
+    compare(pkg._writer.command.slice(1), ["pkg", "add", "--scope", "system", "q"])
+  }
+  function hint() { return findChild(keys, "contextHint").text }
+  function sent() { return pkg._writer.running ? pkg._writer.command.slice(1).join(" ") : "" }
+
+  // Each key a hint names, pressed for real.
+  function test_hinted_keys_do_what_they_say_data() {
+    var tool = { flakeDir: "/f", flakeFound: true, flakes: [{ name: "tool", url: "path:/tool", locked: true, mine: true, inspectable: true, flake: true }] }
+    return [
+      { tag: "app", tab: 0, state: { apps: [{ id: "a", enabled: false }] }, says: "Return Turn on", key: Qt.Key_Return, sends: "toggle app a" },
+      { tag: "service", tab: 1, state: { services: [{ id: "s", enabled: true }] }, says: "Return Turn off", key: Qt.Key_Return, sends: "toggle service s" },
+      { tag: "selection", tab: 2, state: { packages: [{ attr: "git", scope: "system" }] }, says: "Return Remove", key: Qt.Key_Return, sends: "pkg remove --scope system git" },
+      { tag: "option", tab: 3, state: { options: [{ path: "a.b", scope: "system" }] }, says: "Space Remove", key: Qt.Key_Space, sends: "opt remove --scope system a.b" },
+      { tag: "draft", tab: 4, state: { drafts: [{ name: "d" }] }, says: "Return Mark as reviewed", key: Qt.Key_Return, sends: "draft undraft d" },
+      { tag: "flake remove", tab: 5, cursor: 1, twice: true, state: tool, says: "Space Remove", key: Qt.Key_Space, sends: "flake remove tool" },
+      { tag: "flake update", tab: 5, cursor: 1, twice: true, state: tool, says: "U Update", key: Qt.Key_U, sends: "flake update tool" }
+    ]
+  }
+  function test_hinted_keys_do_what_they_say(d) {
+    fresh()
+    pkg.setTab(d.tab); pkg.state = d.state; pkg.cursor = d.cursor || 0
+    keys.forceActiveFocus(); search.focus = false
+    wait(30)
+    verify(hint().includes(d.says), hint())
+    keyClick(d.key)
+    if (d.twice) keyClick(d.key)
+    compare(sent(), d.sends)
+  }
+  function test_hinted_edit_inspect_and_channel_keys() {
+    fresh()
+    pkg.setTab(3); pkg.state = { options: [{ path: "a.b", scope: "system" }] }
+    keys.forceActiveFocus(); wait(30)
+    verify(hint().includes("Return Edit"))
+    keyClick(Qt.Key_Return)
+    verify(form.open)
+    fresh()
+    pkg.setTab(5); search.text = "path:/x"; search.forceActiveFocus(); wait(30)
+    compare(hint(), "Return Inspect")
+    keyClick(Qt.Key_Return)
+    compare(pkg._inspector.command.slice(1), ["flake", "show", "path:/x"])
+    fresh()
+    pkg.setTab(2); pkg.query = "g"; pkg.state = { channel: "stable" }; pkg.results = [{ name: "git" }]
+    keys.forceActiveFocus(); wait(30)
+    verify(hint().includes("Shift+Return From unstable"))
+    keyClick(Qt.Key_Return, Qt.ShiftModifier); keyClick(Qt.Key_Return, Qt.ShiftModifier)
+    compare(sent(), "pkg add --scope system --unstable git")
+  }
+  function queueRow(row) {
+    fresh()
+    pkg.setTab(6)
+    pkg.pendingData = { ok: true, total: 1, files: [], sources: row.path ? { apps: row.path } : {},
+                        changes: [{ change: "on", marker: "app:a", file: "apps", line: "a.enable = true;" }] }
+    keys.forceActiveFocus(); wait(30)
+  }
+  function test_hinted_queue_keys() {
+    queueRow({ path: "/f/apps.nix" })
+    verify(hint().includes("Return Open file"), hint())
+    Quickshell.launched = []
+    keyClick(Qt.Key_Return)
+    compare(Quickshell.launched, [["omarchy-launch-editor", "/f/apps.nix"]])
+    queueRow({})
+    verify(hint().includes("Return Show details"), hint())
+    keyClick(Qt.Key_Return)
+    compare(pkg.detailText, "a.enable = true;")
+    queueRow({})
+    verify(hint().includes("C Check   Shift+C Dry run"), hint())
+    keyClick(Qt.Key_C)
+    compare(pkg._check.command.slice(1), ["check"])
+    verify(!hint().includes("Check"), hint())
+    queueRow({})
+    keyClick(Qt.Key_C, Qt.ShiftModifier)
+    compare(pkg._check.command.slice(1), ["check", "--dry-run"])
+  }
+  function test_moving_the_caret_cancels_a_confirmation() {
+    riskyRows()
+    search.text = "x"; pkg.results = [{kind:"pkg", name:"p", scope:"system", flags:["broken"]}]; pkg.state = { channel: "stable" }
+    search.forceActiveFocus()
+    keyClick(Qt.Key_Return)
+    compare(pkg.armedAdd, "system:p")
+    search.forceActiveFocus()
+    keyClick(Qt.Key_Left)
+    compare(pkg.armedAdd, "")
+    pkg.addFromOtherChannel(); compare(pkg.armedChannel, "p")
+    keyClick(Qt.Key_Right)
+    compare(pkg.armedChannel, "")
+  }
+  function test_stale_index_line_names_working_keys() {
+    fresh()
+    pkg.setTab(2); search.text = "git"; search.forceActiveFocus()
+    pkg.indexStale = true
+    try {
+      var line = findChild(keys, "scopeStatus")
+      verify(line.text.includes("Esc, then R rebuilds it"), line.text)
+      keyClick(Qt.Key_Escape); keyClick(Qt.Key_R)
+      verify(pkg.reindexing)
+    } finally { pkg.indexStale = false; pkg._reindexer.running = false; pkg.reindexing = false }
   }
   function test_x_ctrl_return_acts_as_return_elsewhere() {
     fresh()

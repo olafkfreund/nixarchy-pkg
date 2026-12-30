@@ -31,7 +31,7 @@ open a <code>.nix</code> file to find out. Every screenshot below is the real
 menu on a real laptop, driven from the keyboard.</p>
 
 <section class="scene">
-  <a href="img/06-packages-search.png"><img src="img/06-packages-search.png" width="1100" height="842" loading="lazy"
+  <a href="img/06-packages-search.png"><img src="img/06-packages-search.png" width="921" height="624" loading="lazy"
        alt="The Selection tab with lazygit typed in the search field; lazygit is the first result, above yaziPlugins.lazygit and vimPlugins.lazygit-nvim"></a>
   <div>
     <div class="step">1 · Find it</div>
@@ -44,14 +44,15 @@ menu on a real laptop, driven from the keyboard.</p>
 </section>
 
 <section class="scene">
-  <a href="img/05-packages-unfree.png"><img src="img/05-packages-unfree.png" width="1100" height="842" loading="lazy"
-       alt="A search for google-chrome: one row, flagged unfree and curated:chrome"></a>
+  <a href="img/05-packages-unfree.png"><img src="img/05-packages-unfree.png" width="921" height="624" loading="lazy"
+       alt="A search for google-chrome: one row, flagged unfree and in Apps"></a>
   <div>
     <div class="step">2 · Know what you're adding</div>
     <h3>Flags before you commit to anything</h3>
     <p>A row says when a package is <code>unfree</code>, when nixpkgs marks
     it <code>broken</code>, and when the curated app list already covers it.
-    <code>RETURN</code> adds it. Nothing is built yet: adding writes one
+    <code>RETURN</code> adds it, and asks once more when the row says it is
+    probably the wrong pick. Nothing is built yet: adding writes one
     marked line in a file you own.</p>
   </div>
 </section>
