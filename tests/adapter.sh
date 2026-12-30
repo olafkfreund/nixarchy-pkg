@@ -601,6 +601,25 @@ check "spaces around a word keep its ranking" jq -e --argjson other "$(stub_sear
 check "all search words must match" jq -e '.rows | length == 0' \
   <<<"$(stub_search -- "ssh nothinglikethis")"
 check "a blank search is refused" jq -e '.ok == false' <<<"$(stub_search -- "   ")"
+# Comparing by the user's language made a search twice as slow (#123). Stand-ins
+# note the locale of the search's own awk and sort, then run the real tools.
+REC=$(mktemp -d)
+for t in awk sort; do
+  # shellcheck disable=SC2016 # written into the stand-in.
+  printf '#!/usr/bin/env bash\ncase "$*" in *"-v lim="*|*"-k1,1n"*) printf "%s %%s\\n" "${LC_ALL-unset}" >>"%s/log" ;; esac\nexec %s "$@"\n' \
+    "$t" "$REC" "$(command -v "$t")" >"$REC/$t"
+  chmod +x "$REC/$t"
+done
+(unset LC_ALL; PATH="$REC:$PATH" stub_search -- ssh >/dev/null)
+check "search compares bytes, in awk and in sort" test "$(sort "$REC/log" 2>/dev/null)" = $'awk C\nsort C'
+rm -r "$REC"
+TIECACHE=$(mktemp -d); mkdir "$TIECACHE/nixarchy"
+printf 'pkg\tabc\ttied\t\t\npkg\tZed\ttied\t\t\npkg\teditor\t\303\211cole editor\t\t\n' >"$TIECACHE/nixarchy/index.tsv"
+tie_search() { XDG_CACHE_HOME="$TIECACHE" "$ADAPTER" search "$@"; }
+check "capitals come first among ties, also at the limit" jq -e '.rows | map(.name) == ["Zed"]' <<<"$(tie_search --limit 1 -- tied)"
+check "an accented word matches as typed" jq -e '.rows | map(.name) == ["editor"]' <<<"$(tie_search -- $'\303\211cole')"
+check "and not in the other case" jq -e '.ok and .rows == []' <<<"$(tie_search -- $'\303\251cole')"
+rm -r "$TIECACHE"
 VCACHE=$(mktemp -d); mkdir -p "$VCACHE/nixarchy"
 printf 'pkg\tvfoo\tFoo\tunfree\tprev\t1.2.3\npkg\tvbar\tBar\t\tprev\t\npkg\tvold\tOld five\t\tprev\napp\tvapp\tApp\t\tprev\tLEAK\nopt\tvopt.enable\tOpt\tboolean\tprev\tLEAK\nflatpak\tvflat\tFlat\t\tprev\tLEAK\nnew\tvnew\tNew\t\tprev\tLEAK\n' \
   > "$VCACHE/nixarchy/index.tsv"
@@ -2800,6 +2819,19 @@ jq '. + {"programs.git.enable": {type:"boolean",description:"",default:null,exam
 printf 'opt\tprograms.git.enable\thm git\tboolean\tpreview\tuser\n' >>"$OC/options/rows.tsv"
 check "state says user scope is available only with C" jq -e '.userScope.available and .userScope.reason == ""' <<<"$(scope62 state)"
 check "search shows user options when C is available" jq -e '.userScope.available and (.rows | any(.name == "programs.hm.enable" and .scope == "user"))' <<<"$(scope62 search hm --kind opt)"
+# One answer, one lookup of the options cache (#123).
+REC=$(mktemp -d)
+# shellcheck disable=SC2016 # written into the stand-in.
+printf '#!/usr/bin/env bash\ncase "${!#}" in */nixarchy/options) echo >>"%s/log" ;; esac\nexec %s "$@"\n' \
+  "$REC" "$(command -v readlink)" >"$REC/readlink"; chmod +x "$REC/readlink"
+lookups() { : >"$REC/log"; PATH="$REC:$PATH" scope62 "$@" >/dev/null; wc -l <"$REC/log"; }
+check "search looks up the options cache once" test "$(lookups search hm)" = 1
+check "state looks up the options cache once"  test "$(lookups state)" = 1
+check "a flag from the environment does not stop the lookup" test "$(OPT_RESOLVED=true lookups state)" = 1
+mv "$OC/options" "$OC/options.away"
+check "state looks up a missing cache once"    test "$(lookups state)" = 1
+check "search looks up a missing cache once"   test "$(lookups search hm)" = 1
+mv "$OC/options.away" "$OC/options"; rm -r "$REC"
 out=$(scope62 pkg add --scope user git)
 check "stub package writer receives --home" jq -e '.ok and (.packages | any(.attr == "git" and .scope == "user"))' <<<"$out"
 scope62 pkg add --scope user jq >/dev/null
