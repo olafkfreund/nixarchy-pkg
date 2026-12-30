@@ -48,7 +48,7 @@
                 cp ${./manifest.json} "$out/manifest.json"
                 cp ${./qmldir} "$out/qmldir"
                 for f in ${./Menu.qml} ${./Panel.qml} ${./Card.qml} \
-                         ${./PkgModel.qml} ${./OptionForm.qml}; do
+                         ${./PkgModel.qml} ${./OptionForm.qml} ${./OptionValues.js} ${./Rows.js}; do
                   cp "$f" "$out/$(basename "$f" | sed 's/^[a-z0-9]*-//')"
                 done
                 # The bar mark. Without it the widget draws nothing, and the
@@ -59,6 +59,8 @@
                 cp ${./bin/nixarchy-pkg}      "$out/bin/nixarchy-pkg"
                 cp ${./bin/nixarchy-pkg-keys} "$out/bin/nixarchy-pkg-keys"
                 chmod +x "$out/bin/"*
+                mkdir -p "$out/lib"
+                cp ${./lib/flake.sh} "$out/lib/flake.sh"
               '';
         }
       );
@@ -73,8 +75,10 @@
           shellcheck =
             pkgs.runCommand "nixarchy-pkg-shellcheck" { nativeBuildInputs = [ pkgs.shellcheck ]; }
               ''
-                shellcheck ${./bin/nixarchy-pkg} ${./bin/nixarchy-pkg-keys} ${./tests/adapter.sh} \
-                  ${./tests/qml-load.sh} ${./tools/record-tour.sh} ${./tests/fixtures/apply-1820.sh}
+                # One tree, so the adapter's `source` line is followed.
+                cd ${./.}
+                shellcheck -x -P SCRIPTDIR bin/nixarchy-pkg bin/nixarchy-pkg-keys lib/flake.sh \
+                  tests/adapter.sh tests/qml-load.sh tools/record-tour.sh tests/fixtures/apply-1820.sh
                 touch "$out"
               '';
 
@@ -106,6 +110,13 @@
             while IFS= read -r f; do
               test -f "$built/$f" || { echo "missing entry point: $f" >&2; exit 1; }
             done <<< "$files"
+            # The adapter as shipped finds the file it sources. `bash`, because
+            # the sandbox has no /usr/bin/env; a bare `flake` answers an error
+            # with exit 0 either way, so ask for something that succeeds.
+            mkdir empty
+            HOME=$PWD NIXARCHY_FLAKE=$PWD/empty bash "$built/bin/nixarchy-pkg" flake list > answer
+            jq -es 'length == 1 and .[0].ok and .[0].inputs == []' answer > /dev/null ||
+              { cat answer >&2; exit 1; }
             touch "$out"
           '';
 
@@ -140,6 +151,7 @@
                 # The shipped qmldir lists only the singleton, which hides the
                 # other types from the tests' root files here. Add them to
                 # this copy only.
+                cp ${./Rows.js} Rows.js; cp ${./OptionValues.js} OptionValues.js
                 cp ${./qmldir} qmldir; chmod u+w qmldir
                 printf '%s\n' 'Card 1.0 Card.qml' 'OptionForm 1.0 OptionForm.qml' \
                   'Panel 1.0 Panel.qml' 'Menu 1.0 Menu.qml' >> qmldir
@@ -156,6 +168,10 @@
                   -import "$PWD/imports" \
                   -import "${pkgs.qt6.qtdeclarative}/lib/qt-6/qml"
                 qmltestrunner -input tst_pkgmodel.qml \
+                  -import "$PWD/imports" \
+                  -import "${pkgs.qt6.qtdeclarative}/lib/qt-6/qml"
+                cp ${./tests/qml/tst_js.qml} tst_js.qml
+                qmltestrunner -input tst_js.qml \
                   -import "$PWD/imports" \
                   -import "${pkgs.qt6.qtdeclarative}/lib/qt-6/qml"
                 cp ${./OptionForm.qml} OptionForm.qml
@@ -236,10 +252,9 @@
             pkgs.runCommand "nixarchy-pkg-qml-lint" { nativeBuildInputs = [ pkgs.qt6.qtdeclarative ]; }
               ''
                 # One directory with the qmldir, or the PkgModel singleton does
-                # not resolve.
-                cp ${./qmldir} qmldir
-                cp ${./Menu.qml} Menu.qml; cp ${./Panel.qml} Panel.qml; cp ${./Card.qml} Card.qml
-                cp ${./PkgModel.qml} PkgModel.qml; cp ${./OptionForm.qml} OptionForm.qml
+                # not resolve. From the built plugin, so an imported file that
+                # is not shipped fails here.
+                cp ${self.packages.${system}.default}/{qmldir,*.qml,*.js} .
                 for f in *.qml; do
                   qmllint --unqualified disable --missing-property disable \
                     --import error --unresolved-type error --unused-imports error \
@@ -259,7 +274,7 @@
           no-text-multiplier = pkgs.runCommand "nixarchy-pkg-text-scale" { } ''
             # Every file: no second scale, under any name.
             for f in ${./Menu.qml} ${./Panel.qml} ${./Card.qml} \
-                     ${./PkgModel.qml} ${./OptionForm.qml}; do
+                     ${./PkgModel.qml} ${./OptionForm.qml} ${./OptionValues.js} ${./Rows.js}; do
               if grep -nE 'textScale|uiScale|\bpx\(' "$f"; then
                 echo "a text multiplier above; size from a Style.font.* token" >&2
                 exit 1
@@ -284,7 +299,7 @@
           # is the one visual bug a user cannot fix from their own config.
           no-hardcoded-colours = pkgs.runCommand "nixarchy-pkg-colours" { } ''
             for f in ${./Menu.qml} ${./Panel.qml} ${./Card.qml} \
-                     ${./PkgModel.qml} ${./OptionForm.qml}; do
+                     ${./PkgModel.qml} ${./OptionForm.qml} ${./OptionValues.js} ${./Rows.js}; do
               if grep -nE '"#[0-9a-fA-F]{3,8}"' "$f"; then
                 echo "hardcoded colour above; use a Color.* token" >&2
                 exit 1

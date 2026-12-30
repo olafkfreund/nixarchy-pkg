@@ -8,6 +8,8 @@ set -euo pipefail
 
 HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 readonly ADAPTER="${ADAPTER_OVERRIDE:-$HERE/bin/nixarchy-pkg}"
+# The part of it that holds the flake commands.
+FLAKE_LIB=$(readlink -f -- "$ADAPTER"); readonly FLAKE_LIB="${FLAKE_LIB%/*}/../lib/flake.sh"
 # The installed catalogue, or a copy of its templates on any other machine.
 # The copy brings no writers, so the checks that need one are skipped there.
 TEMPLATES=/etc/nixarchy HAVE_WRITERS=true
@@ -117,6 +119,22 @@ CAN_TOGGLE=true
 [ -n "$APP" ] || { fail "no app row the tests can round-trip (every row is a settings row, on by default, or not in the '# <id>.enable = true;  #@ <id>' shape)"; CAN_TOGGLE=false; }
 [ -n "$SVC" ] || { fail "no service row the tests can round-trip (every row is gated, or not in the '# <option> = true;  #@ <id>' shape)"; CAN_TOGGLE=false; }
 
+echo "the sourced file"
+PARTS=$(mktemp -d); mkdir "$PARTS/bin" "$PARTS/lib" "$PARTS/no-flake"
+cp "$ADAPTER" "$PARTS/bin/nixarchy-pkg"; cp "$FLAKE_LIB" "$PARTS/lib/"
+ln -s "$PARTS/bin/nixarchy-pkg" "$PARTS/link"; ln -s "$PARTS/bin" "$PARTS/no-flake/dir"
+parts() { NIXARCHY_FLAKE="$PARTS/no-flake" "$@"; }
+check "a link to the adapter finds it" jq -e '.ok and .inputs == []' <<<"$(parts "$PARTS/link" flake list)"
+check "so does a link to its folder" jq -e '.ok' <<<"$(parts "$PARTS/no-flake/dir/nixarchy-pkg" flake list)"
+check "started from its own folder, too" jq -e '.ok' <<<"$(cd "$PARTS/bin" && parts bash nixarchy-pkg flake list)"
+rm "$PARTS/lib/flake.sh"
+for args in state "search foo" "flake list"; do
+  # shellcheck disable=SC2086  # split on purpose.
+  check "without it, $args answers one error naming it" jq -es \
+    'length == 1 and .[0].ok == false and (.[0].error | endswith("/lib/flake.sh is missing"))' <<<"$(parts "$PARTS/link" $args 2>&1)"
+done
+rm -rf "$PARTS"
+
 echo "state"
 CONFIG=$(fresh_config); export XDG_CONFIG_HOME="$CONFIG"
 state=$("$ADAPTER" state)
@@ -176,6 +194,8 @@ check "the line kept its position" \
 before=$(md5sum < "$APPSNIX")
 out=$("$ADAPTER" opt replace services.openssh.ports 'pkgs.nonexistent-thing' 2>&1 || true)
 check "an unparseable value is refused"    jq -e '.ok == false' <<<"$out"
+check "with nix's own words"               jq -e '.error | startswith("that value was refused, so nothing was changed. error:")' <<<"$out"
+check "and no write is left open"          test ! -e "$XDG_STATE_HOME/nixarchy/pkg-recovery/open"
 check "and the file is byte-identical"     test "$(md5sum < "$APPSNIX")" = "$before"
 rm -rf "$CONFIG"
 
@@ -1116,9 +1136,13 @@ wcheck "nixarchy-opt-remove finds what we wrote" \
   jq -e '.options | map(.path) | index("services.openssh.settings.PermitRootLogin") | not' <<<"$rm_out"
 check "an empty value writes nothing" \
   jq -e '.message | contains("kept the default")' <<<"$("$ADAPTER" opt set services.journald.storage '')"
+before=$(md5sum <"$CONFIG/nixarchy/apps.nix")
 broken=$("$ADAPTER" opt set boot.kernelParams '[ "quiet"')
 check "a broken value is refused"      jq -e '.ok == false' <<<"$broken"
+check "in the words opt replace uses"  jq -e '.error | startswith("that value was refused, so nothing was changed. error:")' <<<"$broken"
 check "and the backup is restored"     nix-instantiate --parse "$CONFIG/nixarchy/apps.nix"
+check "byte for byte"                  test "$(md5sum <"$CONFIG/nixarchy/apps.nix")" = "$before"
+check "with no write left open"        test ! -e "$XDG_STATE_HOME/nixarchy/pkg-recovery/open"
 check "a duplicate path is refused"    jq -e '.ok == false' <<<"$("$ADAPTER" opt set networking.hostName '"z"')"
 rm -rf "$CONFIG"
 
@@ -2483,8 +2507,8 @@ check "long grandchild finishes" wait67_done "$W67/gc.done"
 out=$(run67 recover)
 check "long grandchild recovery succeeds" jq -e '.ok == true' <<<"$out"
 check "long grandchild recovery restores apps.nix" test "$(md5sum < "$A67")" = "$before"
-check "timeout -k covers ten write-time calls" test "$(grep -Ec 'timeout -k 10 120 "\$\{NIX\[@\]\}" flake (metadata|lock|update)' "$ADAPTER")" = 10
-check "no write-time call has the old timeout" test "$(grep -Ec 'timeout 120 (nix|"\$\{NIX\[@\]\}") flake (metadata|lock|update)' "$ADAPTER" || :)" = 0
+check "timeout -k covers ten write-time calls" test "$(grep -Ec 'timeout -k 10 120 "\$\{NIX\[@\]\}" flake (metadata|lock|update)' <(cat "$ADAPTER" "$FLAKE_LIB"))" = 10
+check "no write-time call has the old timeout" test "$(grep -Ec 'timeout 120 (nix|"\$\{NIX\[@\]\}") flake (metadata|lock|update)' <(cat "$ADAPTER" "$FLAKE_LIB") || :)" = 0
 rm -rf "$W67"
 
 echo "an interrupted write stops apply (#66)"
@@ -2570,7 +2594,7 @@ echo "the shape that caused it"
 # Comments are stripped first, or this trips on the comments explaining
 # why these shapes are gone. Requiring whitespace after the name keeps
 # `comm` from matching inside `command -v`.
-code() { grep -vE '^[[:space:]]*#' "$ADAPTER"; }
+code() { cat "$ADAPTER" "$FLAKE_LIB" | grep -vE '^[[:space:]]*#'; }
 heads_a_pipeline() { code | grep -qE '^[[:space:]]*(diff|comm|cmp)[[:space:]][^|]*\|'; }
 pipes_into_head() { code | grep -qE '(grep|diff|comm|cmp)[[:space:]][^|]*\|[[:space:]]*head([[:space:]]|$)'; }
 check "no diff, comm or cmp at the head of a pipeline" not heads_a_pipeline
