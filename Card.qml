@@ -831,7 +831,7 @@ Item {
           right: parent.right; rightMargin: Style.space(10)
           verticalCenter: parent.verticalCenter
         }
-        width: Math.min(implicitWidth, parent.width * 0.34)
+        width: Math.min(implicitWidth, parent.width * 0.36)
         horizontalAlignment: Text.AlignRight
         wrapMode: Text.Wrap
         text: root.model && (root.model.busy || root.model.reindexing) ? "working\u2026" : !root.typing ? "? keys   a apply   esc close"

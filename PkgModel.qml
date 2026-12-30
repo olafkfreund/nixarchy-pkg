@@ -508,6 +508,8 @@ Singleton {
       invalidateSearch()
     }
     pendingDeclare = null
+    // No tab that way: a lost selection stays lost, so RETURN has no target (#128).
+    if (next === tab && searching) return
     tab = next
     cursor = 0
   }
@@ -628,6 +630,7 @@ Singleton {
       onStreamFinished: {
         if (text.length > 0) root._reindexAnswered = true
         root._absorb(text, false)
+        if (root.tabName === "Find") root.runSearch()
       }
     }
     onExited: function (code, status) {
@@ -749,7 +752,10 @@ Singleton {
     root._absorbOptions(data.optionsInfo)
     root._optionsAutoRefresh()
     if (data.message) root.message = String(data.message)
-    if (isWrite) root.refreshPending()
+    if (isWrite) {
+      root.refreshPending()
+      if (root.tabName === "Find") root.runSearch()
+    }
     root.cursor = Math.min(root.cursor, Math.max(0, root.count - 1))
     root.refreshed()
   }

@@ -37,9 +37,9 @@ menu, driven from the keyboard.</p>
     <div class="step">1 · Find it</div>
     <h3>Type once, search everything</h3>
     <p><code>SUPER ALT N</code> opens the menu, ready to type. Find lists apps
-    and services that are set up for you first, then NixOS options, then every
-    package in nixpkgs, with the exact name before everything that happens to
-    contain it.</p>
+    and services that are set up for you first, then the 20 best NixOS options
+    and the 20 best packages from nixpkgs, with the exact name before
+    everything that happens to contain it.</p>
   </div>
 </section>
 

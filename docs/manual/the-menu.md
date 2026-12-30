@@ -16,7 +16,7 @@ manual happens on this surface, so it is worth thirty seconds.
 
 | Tab | What it lists |
 | --- | --- |
-| **Find** | Everything that matches what you type, from the next four |
+| **Find** | What matches your text, from the next four. At most 20 options and 20 packages, best first, so type more to narrow a long list |
 | **Apps** | The curated catalogue — things nixarchy knows how to install properly |
 | **Services** | The same, for daemons |
 | **Selection** | The packages nixarchy manages for you, and `/` searches all of nixpkgs |

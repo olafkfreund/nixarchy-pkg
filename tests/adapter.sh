@@ -618,11 +618,11 @@ printf 'pkg\tabc\ttied\t\t\npkg\tZed\ttied\t\t\npkg\teditor\t\303\211cole editor
 tie_search() { XDG_CACHE_HOME="$TIECACHE" "$ADAPTER" search "$@"; }
 check "capitals come first among ties, also at the limit" jq -e '.rows | map(.name) == ["Zed"]' <<<"$(tie_search --limit 1 -- tied)"
 # Find asks for options and packages at once (#128). All 30 packages rank
-# above all 30 options, and other kinds match too.
+# above all 30 options, the best come last in the file, and other kinds match.
 PKCACHE=$(mktemp -d); mkdir -p "$PKCACHE/nixarchy"
 {
-  for i in $(seq 10 39); do printf 'pkg\tfoo%s\ta thing\t\t\n' "$i"; done
-  for i in $(seq 10 39); do printf 'opt\tprograms.x%s.enable\tabout foo\tboolean\t\n' "$i"; done
+  for i in $(seq 39 -1 10); do printf 'pkg\tfoo%s\ta thing\t\t\n' "$i"; done
+  for i in $(seq 39 -1 10); do printf 'opt\tprograms.x%s.enable\tabout foo\tboolean\t\n' "$i"; done
   printf 'app\tfoo\tFoo\t\t\nflatpak\tfoo\tFoo\t\t\nnew\tfoo\tdraft foo\t\t\n'
 } >"$PKCACHE/nixarchy/index.tsv"
 per_search() { XDG_CACHE_HOME="$PKCACHE" "$ADAPTER" search "$@"; }
@@ -632,7 +632,7 @@ check "--per-kind returns the best of each kind, and no other kind" jq -e '
   and [.rows[] | select(.kind == "opt") | .name] == [range(10; 30) | "programs.x\(.).enable"]
   and (.rows | length) == 40' <<<"$out"
 check "the same for --per-kind=N" jq -e '.rows | length == 4' <<<"$(per_search --per-kind=2 -- foo)"
-for args in "--per-kind 2 --kind pkg" "--kind pkg --per-kind 2" "--per-kind 2 --limit 5" "--limit 5 --per-kind 2"; do
+for args in "--per-kind 2 --kind pkg" "--kind pkg --per-kind 2" "--kind= --per-kind 2" "--per-kind 2 --limit 5" "--limit 5 --per-kind 2"; do
   # shellcheck disable=SC2086 # the words are the flags
   check "refuses $args" jq -e '.ok == false and (.error | contains("--per-kind"))' <<<"$(per_search $args -- foo)"
 done

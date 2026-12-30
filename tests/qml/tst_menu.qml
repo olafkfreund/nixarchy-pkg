@@ -619,6 +619,9 @@ TestCase {
     keyClick(Qt.Key_Return); keyClick(Qt.Key_Space); keyClick(Qt.Key_Return, Qt.ControlModifier); keyClick(Qt.Key_Return, Qt.ShiftModifier)
     compare(outcome("Find"), "nothing"); compare(hint(), "")
     compare(theList().currentIndex, -1)
+    keyClick(Qt.Key_Backtab); keyClick(Qt.Key_Return)
+    compare(outcome("Find"), "nothing", "Shift+Tab has no tab to go to, so it selects nothing"); compare(pkg.cursor, -1)
+    menu.focusList()
     pkg.refresh(); pkg._reader.deliver(JSON.stringify(state))
     keyClick(Qt.Key_Return); compare(outcome("Find"), "nothing", "a later answer selects nothing either")
     keyClick(Qt.Key_Down); keyClick(Qt.Key_Return)
@@ -634,6 +637,8 @@ TestCase {
   function test_find_drops_an_answer_from_before_data() {
     return [{ tag: "an option write", ask: () => pkg._optWriter.deliver(JSON.stringify({ ok: true })) },
             { tag: "an options refresh", ask: () => { pkg.refreshOptions(); pkg._optionsRefresh.deliver(JSON.stringify({ ok: true, source: "flake" })) } },
+            { tag: "a finished write", ask: () => pkg._writer.deliver(JSON.stringify(foundState())) },
+            { tag: "an index rebuild", ask: () => pkg._reindexer.deliver(JSON.stringify({ ok: true, indexStale: false })) },
             { tag: "leaving and coming back", ask: () => { pkg.showTab("Options"); pkg.showTab("Find"); search.text = "foo"; pkg.runSearch() }, empties: true }]
   }
   function test_find_drops_an_answer_from_before(d) {

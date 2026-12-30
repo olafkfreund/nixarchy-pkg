@@ -1063,6 +1063,10 @@ TestCase {
     fakeModel.tabName = "Find"
     compare(h.text, "? keys   a apply   esc close")
     card.typing = true
+    win.width = Math.ceil(h.implicitWidth / 0.355); wait(30)
+    const lines = h.lineCount
+    win.width = 800; wait(0)
+    compare(lines, 1, "the typing keys fit at large text")
     compare(h.text, "\u2193 list   tab next   esc close")
     verify(byName(card, "indexAge").text.includes("\u2193 then r to rebuild"))
     fakeModel.query = "g"

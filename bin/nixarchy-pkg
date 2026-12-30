@@ -654,15 +654,15 @@ labels_tsv() {
 # type for an option -- the same column meaning two things, which is why
 # they are separated here rather than handed over raw.
 cmd_search() {
-  local query="" kind="" limit="" per_kind=""
+  local query="" kind="" limit="" per_kind="" kind_given=""
   while [ $# -gt 0 ]; do
     case "$1" in
       # A flag without its value used to end the script inside `shift 2`,
       # printing nothing at all (#30).
-      --kind)  [ $# -ge 2 ] || die "--kind needs a value";  kind=$2;  shift 2 ;;
+      --kind)  [ $# -ge 2 ] || die "--kind needs a value";  kind=$2; kind_given=1; shift 2 ;;
       --limit) [ $# -ge 2 ] || die "--limit needs a value"; limit=${2:-none}; shift 2 ;;
       --per-kind) [ $# -ge 2 ] || die "--per-kind needs a value"; per_kind=${2:-none}; shift 2 ;;
-      --kind=*)  kind=${1#*=};  shift ;;
+      --kind=*)  kind=${1#*=}; kind_given=1; shift ;;
       --per-kind=*) per_kind=${1#*=}; per_kind=${per_kind:-none}; shift ;;
       --limit=*) limit=${1#*=}; limit=${limit:-none}; shift ;;
       # Everything after -- is the query, so one can start with a dash.
@@ -676,7 +676,7 @@ cmd_search() {
   [ -n "$query" ] || die "usage: nixarchy-pkg search [--kind pkg|opt|app] [--limit N] | [--per-kind N] [--] <query>"
   # At most N options and N packages, so neither can push the other out (#128).
   case "$per_kind" in *[!0-9]*) die "--per-kind takes a number, not '$per_kind'" ;; esac
-  [ -z "$per_kind" ] || [ -z "$kind$limit" ] || die "--per-kind cannot be combined with --kind or --limit"
+  [ -z "$per_kind" ] || [ -z "$kind_given$limit" ] || die "--per-kind cannot be combined with --kind or --limit"
   limit=${limit:-50}
   case "$limit" in ''|*[!0-9]*) die "--limit takes a number, not '$limit'" ;; esac
   case "$kind" in ''|pkg|opt|app) ;; *) die "--kind takes pkg, opt or app, not '$kind'" ;; esac
