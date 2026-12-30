@@ -140,6 +140,7 @@ Revert the merge. The post can be edited, or deleted by the owner.
 - O3's `grep` was meant to prove that the script cannot touch the live desktop. The script does contain `hyprctl` (is the panel open?) and a shell restart (to load the plugin), but both run inside the virtual machine, through `guest`.
 - The modes are words, `stills` and `tour`, not `--stills`.
 - `09-` shows `programs.git.config`. `services.tailscale.extraUpFlags`, used at first, now has a list form, so it no longer shows the text box.
+- `setup` also keeps the guest awake. After some idle minutes it turned its screen off and locked, and the keys went to the lock screen.
 - All numbered pictures were taken again, not only the ones that differ, so that one run made the whole set. The bar picture was cut by hand from the same virtual machine at double scale.
 
 ## Evidence
@@ -147,6 +148,9 @@ Revert the merge. The post can be edited, or deleted by the owner.
 - 1: `shellcheck tools/record-tour.sh` → clean
 - 1: `tools/record-tour.sh nope stills` → "no running virtual machine called 'nope'", exit 1
 - 1 red: a take before the panel was warmed up and the script waited after each key → typed text missing in the Find, risky, queued and flake scenes
+- 1: a machine with a shared folder, one from another template, and a locked guest → each refused, exit 1
+- 1: a scene with an unknown key → stops, exit 1
+- 1: `setup`, `tour` and `stills` with the final script in a restarted guest → all exit 0, the same scenes and pictures as the committed ones
 - 2: `tools/record-tour.sh pkg133 stills` → 17 stills; looked at on a contact sheet
 - 2: `tools/record-tour.sh pkg133 tour` → 53.24 s; looked at on a contact sheet
 - 3: link check of Markdown links and HTML `src`, `href`, `poster` → 111 targets, 0 broken
@@ -170,3 +174,11 @@ Revert the merge. The post can be edited, or deleted by the owner.
 - codex-plan r1 F3 three statements in the post were not exact => fixed (plan/2026-12-30-133-showcase-refresh.md)
 - codex-plan r1 F4 the search advice could send users to the wrong tab => fixed (plan/2026-12-30-133-showcase-refresh.md)
 - codex-plan r1 F5 the link check did not cover the home page video and showcase => fixed (plan/2026-12-30-133-showcase-refresh.md)
+- codex-diff r1: 7 findings
+- codex-diff r1 F1 [blocker] setup could write to a host folder shared with the guest => fixed (tools/record-tour.sh)
+- codex-diff r1 F2 a failed key or wait did not stop a scene => fixed (tools/record-tour.sh)
+- codex-diff r1 F3 the check accepted a warning on another row than the one the scene picks => fixed (tools/record-tour.sh)
+- codex-diff r1 F4 the tour left the apply prompt armed => fixed (tools/record-tour.sh)
+- codex-diff r1 F5 home.nix was described as a NixOS module => fixed (docs/manual/how-it-works.md)
+- codex-diff r1 F6 updating and removing an input are direct writes too => fixed (docs/manual/how-it-works.md)
+- codex-diff r1 F7 the wider video could overflow a narrow page => fixed (docs/manual/getting-started.md)

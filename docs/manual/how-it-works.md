@@ -13,12 +13,15 @@ answers most of the questions people arrive with.
 ~/.config/nixarchy/apps.nix        packages, apps, options, drafts
 ~/.config/nixarchy/services.nix    services
 ~/.config/nixarchy/advanced.nix    the rest
-~/.config/nixarchy/home.nix        what you add in user scope, once you do
 ```
 
 They are yours. They are ordinary NixOS modules, fully populated with every
 app and every service, almost all of it commented out. Turning something on
 uncomments a line; adding a package inserts one.
+
+What you add in user scope goes in a fourth file, `home.nix` in the same
+folder. That one is a Home Manager module for you alone, so it takes Home
+Manager options, not NixOS ones, and it holds only what you added.
 
 You can edit them in a text editor and the panel will show your edit next
 time it reads them. Nothing is cached, nothing is remembered.
@@ -127,6 +130,7 @@ check. This plugin calls them and draws the result — and it is told the new
 state rather than predicting it, because a panel that assumed success would
 sooner or later draw a lie.
 
-The exceptions are setting an option's value and declaring a
-[flake input](flakes), which this plugin writes itself, with its own backup
-and its own checks.
+The exceptions are setting an option's value and managing
+[flake inputs](flakes): this plugin writes those itself, with its own backup
+and its own checks. Declaring, updating or removing an input changes
+`flake.nix` or `flake.lock` at once. It does not wait for an apply.

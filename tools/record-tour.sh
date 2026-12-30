@@ -66,7 +66,7 @@ guest() {
     export NIXARCHY_FLAKE=$HOME/nixos PATH=$HOME/bin:$PATH
     HYPRLAND_INSTANCE_SIGNATURE=$(ls $XDG_RUNTIME_DIR/hypr | head -1); export HYPRLAND_INSTANCE_SIGNATURE
     B=$HOME/.config/omarchy/plugins/nixarchy.pkg/bin/nixarchy-pkg
-    '"$1"
+    '"$1" || { local rc=$?; [ $rc != 124 ] || echo "record-tour: the guest did not answer in time" >&2; return $rc; }
 }
 
 # While the guest's shell reads from the disk it loses keys. Mostly that is
@@ -123,6 +123,7 @@ F
     (cd ~/nixos && nix flake lock) 2>/dev/null
     ln -sfn $build ~/.config/omarchy/plugins/nixarchy.pkg
     omarchy theme set Gruvbox >/dev/null 2>&1
+    omarchy-toggle-idle stay-awake >/dev/null # or it locks, and the keys go to the lock screen
     systemctl --user reset-failed tour-index 2>/dev/null
     systemd-run --user --quiet --unit=tour-index --setenv=PATH=\"\$PATH\" \$B reindex"
   sleep 3 # the theme change restarts things of its own
@@ -145,10 +146,13 @@ ready() {
   # shellcheck disable=SC2016
   guest '
     no() { echo "record-tour: $*" >&2; exit 1; }
+    ! omarchy-hyprland-session-locked || no "the guest is locked; restart it and run setup"
     tr "\\0" "\\n" </proc/$(pgrep -f "quickshell -[n]" | tail -1)/environ | grep -qx "NIXARCHY_FLAKE=$HOME/nixos" || no "the guest shell does not see the sample flake"
     [ "$($B state | jq .indexStale)" = false ] || no "the index in the guest is stale"
     $B search --per-kind 20 -- google-chrome | jq -e "any(.rows[]; (.flags // []) | any(startswith(\"curated:\")))" >/dev/null || no "google-chrome has no app link"
-    $B search --per-kind 20 -- cypress | jq -e "any(.rows[]; (.flags // []) | any(. == \"insecure\" or . == \"broken\"))" >/dev/null || no "cypress is no longer marked insecure or broken; choose another"
+    # The scenes press Return on a row by its place: options first, then packages.
+    $B search --per-kind 5 -- cypress | jq -e "([.rows[] | select(.kind == \"opt\")] == []) and (.rows[0] | .name == \"cypress\" and (.flags | any(. == \"insecure\" or . == \"broken\")))" >/dev/null || no "cypress is no longer the first row, marked insecure or broken; choose another"
+    $B search --per-kind 5 -- lazygit | jq -e "([.rows[] | select(.kind == \"opt\")] | length == 3) and ([.rows[] | select(.kind == \"pkg\")][0].name == \"lazygit\")" >/dev/null || no "lazygit is no longer the fourth row; change the queued scene"
     for o in services.tailscale.enable:boolean programs.git.config:scaffold; do
       [ "$($B opt describe "${o%:*}" | jq -r .widget)" = "${o#*:}" ] || no "${o%:*} no longer has a ${o#*:} form; choose another"; done'
 }
@@ -165,8 +169,10 @@ sample() {
 }
 
 open_panel() {
+  # An idle guest turns its screen off, and grim waits for ever on a dark one.
   # shellcheck disable=SC2016
-  guest 'is() { hyprctl layers -j | jq -e "[..|.namespace? // empty]|index(\"nixarchy-pkg-menu\")" >/dev/null; }
+  guest 'hyprctl dispatch "hl.dsp.dpms({ action = \"enable\" })" >/dev/null
+    is() { hyprctl layers -j | jq -e "[..|.namespace? // empty]|index(\"nixarchy-pkg-menu\")" >/dev/null; }
     is && { omarchy-shell -q shell toggle nixarchy.pkg "{}"; sleep 1; }
     omarchy-shell -q shell toggle nixarchy.pkg "{}"; sleep 1.5; is || { echo "record-tour: the panel did not open" >&2; exit 1; }'
   settle
@@ -190,7 +196,7 @@ warm() {
 # NAME-NNN.png and a list of durations (or the named stills) in /tmp/shots.
 play() {
   local name=$1 film=$2 token key n=0 i text s
-  s="$REST mkdir -p /tmp/shots; cd /tmp/shots; g() { grim -g '$CARD' \"\$1\"; }; "
+  s="set -e; $REST mkdir -p /tmp/shots; cd /tmp/shots; g() { grim -g '$CARD' \"\$1\"; }; "
   frame() { n=$((n + 1)); s+="g $name-$(printf %03d $n).png; echo $name-$(printf %03d $n).png $1 >>$name.list; "; }
   press() { s+="$1; sleep 0.1; rest 0.25; "; if $film; then frame "$2"; fi; }
   for token in $3; do
@@ -241,6 +247,7 @@ tour() {
   local name _ f d last seconds
   guest 'rm -rf /tmp/shots'
   clear_selection; sample; scenes true "$TOUR"
+  guest 'wtype -k Escape' # off camera: the last scene leaves the apply armed
   fetch
   while IFS=$'\t' read -r name _; do
     while read -r f d; do last=$f; printf "file '%s'\nduration %s\n" "$WORK/$f" "$d"; done <"$WORK/$name.list"
@@ -259,8 +266,11 @@ tour() {
 }
 
 case "$MODE" in setup|check|stills|tour) ;; *) die "usage: record-tour.sh VM setup|check|stills|tour [folder]" ;; esac
-nixarchy vm list --json | jq -e --arg v "$VM" 'any(.[]; .name == $v and .running)' >/dev/null \
-  || die "no running virtual machine called '$VM'"
+machine=$(nixarchy vm list --json | jq -c --arg v "$VM" '.[] | select(.name == $v and .running)')
+[ -n "$machine" ] || die "no running virtual machine called '$VM'"
+# setup writes in the guest's home, so nothing there may be a folder of the host.
+jq -e '.template == "nixarchy-desktop" and .shares == []' <<<"$machine" >/dev/null \
+  || die "'$VM' must be a nixarchy-desktop machine without shared folders"
 case "$MODE" in
   setup)  setup; ready ;;
   check)  ready ;;

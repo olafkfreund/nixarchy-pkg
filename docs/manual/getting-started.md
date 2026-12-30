@@ -80,7 +80,7 @@ that file for you; nixarchy leaves it alone on purpose, and
 
 ## The whole loop, in under a minute
 
-<video src="../img/tour.webm" autoplay loop muted playsinline width="720"
+<video src="../img/tour.webm" autoplay loop muted playsinline width="720" style="max-width: 100%; height: auto"
        aria-label="The Find tab, an app above its package, a warning before a risky package, a package queued, an option form, and what a flake offers">
   <img src="../img/tour.gif" width="720"
        alt="The Find tab, an app above its package, a warning before a risky package, a package queued, an option form, and what a flake offers">
