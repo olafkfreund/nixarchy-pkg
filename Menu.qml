@@ -452,6 +452,9 @@ Item {
           foreground: Commons.Color.menu.text
           onTextChanged: pkg.setQuery(text)
           Keys.onPressed: function (event) {
+            // Caret keys end here, so they cancel a first press here too.
+            if (event.key === Qt.Key_Left || event.key === Qt.Key_Right || event.key === Qt.Key_Home || event.key === Qt.Key_End)
+              pkg.disarmChannel()
             switch (event.key) {
               case Qt.Key_F2:
               case Qt.Key_F3:

@@ -143,12 +143,14 @@ Revert the PR. No file format or stored state changes.
 
 - Step 1: QtTest cannot send a repeated key, so the held-key rule is a small function in `PkgModel.qml`, tested in `tst_pkgmodel.qml` instead of `tst_menu.qml`.
 - Step 1: the second press also stops counting when another message replaces the reason.
+- Step 3: with a reference typed on Flakes, the hint also names Space and U for the selected input, because both still work.
+- Step 3: Queue hides its check keys while a check or an apply runs.
 
 ## Evidence
 
-- 1: `tst_pkgmodel.qml, tst_menu.qml` → 104 and 46 pass; before the change 9 and 5 of the new cases failed
-- 2: `tst_card.qml` → 84 pass; the new cases failed before the change
-- 3: `tst_card.qml, tst_menu.qml, tst_optionform.qml` → 84, 55 and 68 pass; the new cases failed before the change
+- 1: `tst_pkgmodel.qml, tst_menu.qml` → 104 and 58 pass; before the change 9 and 5 of the new cases failed
+- 2: `tst_card.qml` → 87 pass; the new cases failed before the change
+- 3: `tst_card.qml, tst_menu.qml, tst_optionform.qml` → 87, 58 and 68 pass; the new cases failed before the change
 - 4: `bin/nixarchy-pkg-keys --print` → shows the two-press rule and ten seconds
 
 ## Review triage
@@ -161,3 +163,9 @@ Revert the PR. No file format or stored state changes.
 - codex-plan r1 F5 several visual checks could pass with a wrong screen => fixed (plan/2026-12-30-125-clear-choices.md)
 - codex-plan r1 F6 the showcase README and its images are missing from files => fixed (plan/2026-12-30-125-clear-choices.md)
 - codex-plan r1 F7 the virtual machine step names no route => fixed (plan/2026-12-30-125-clear-choices.md)
+- codex-diff r1: 5 findings
+- codex-diff r1 F1 the manual says the same key, but Return, Space and a click share one confirmation => fixed (docs/manual/packages.md)
+- codex-diff r1 F2 caret keys in the search field do not cancel a first press => fixed (Menu.qml)
+- codex-diff r1 F3 a typed flake reference hides Space and U, which still work => fixed (Card.qml)
+- codex-diff r1 F4 Queue names its check keys while a check runs => fixed (Card.qml)
+- codex-diff r1 F5 the Queue keys are not pressed in a test => fixed (tests/qml/tst_menu.qml)

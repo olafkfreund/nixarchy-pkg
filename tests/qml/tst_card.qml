@@ -150,7 +150,7 @@ TestCase {
     fakeModel.checkRunning = false
     fakeModel.query = ""; fakeModel.state = {}; fakeModel.inspected = null
     fakeModel.naming = false; fakeModel.indexStale = false; fakeModel.index = null
-    fakeModel.queueTab = false; card.typing = false
+    fakeModel.queueTab = false; card.typing = false; fakeModel.applying = false
     fakeModel.userScope = { available: false, reason: "Home Manager part is missing" }
     win.width = 800
     Style.reduceMotion = true
@@ -994,7 +994,11 @@ TestCase {
       { tag: "option", tab: 3, row: { path: "a.b", scope: "system" }, list: "Return Edit   Space Remove", field: "Return Edit" },
       { tag: "option user off", tab: 3, row: { path: "a.b", scope: "user" }, list: "" },
       { tag: "draft", tab: 4, row: { name: "d" }, list: "Return Mark as reviewed" },
-      { tag: "flake typed", tab: 5, query: "path:/x", row: { kind: "declared", mine: true, locked: true }, list: "Return Inspect" },
+      { tag: "flake typed", tab: 5, query: "path:/x", list: "Return Inspect" },
+      { tag: "flake typed, list", tab: 5, query: "path:/x", row: { kind: "declared", mine: true, locked: true, flake: true, inspectable: true },
+        list: "Return Inspect   Space Remove   U Update", field: "Return Inspect" },
+      { tag: "queue checking", tab: 6, checking: true, row: { kind: "note", path: null, detail: "" }, list: "" },
+      { tag: "queue applying", tab: 6, applying: true, list: "" },
       { tag: "flake mine", tab: 5, row: { kind: "declared", mine: true, locked: true, flake: true, inspectable: true },
         list: "Return Inspect   Space Remove   U Update", field: "Return Inspect" },
       { tag: "flake not mine", tab: 5, row: { kind: "declared", mine: false, locked: true, flake: true, inspectable: true },
@@ -1018,6 +1022,8 @@ TestCase {
     fakeModel.state = d.state || {}
     fakeModel.inspected = d.inspected || null
     fakeModel.naming = d.naming === true
+    fakeModel.checkRunning = d.checking === true
+    fakeModel.applying = d.applying === true
     if (d.user) fakeModel.userScope = d.user
     useRows(d.row ? [d.row] : [], d.tab)
     var hint = byName(card, "contextHint")

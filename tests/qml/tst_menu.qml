@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Window
 import QtTest
+import Quickshell
 
 TestCase {
   name: "Menu"
@@ -343,6 +344,11 @@ TestCase {
     keyClick(data.key, data.mod)
     compare(pkg._writer.command.slice(1), ["pkg", "add", "--scope", data.scope, "p"])
   }
+  function test_return_then_space_is_the_same_action() {
+    riskyRows()
+    keyClick(Qt.Key_Return); keyClick(Qt.Key_Space)
+    compare(pkg._writer.command.slice(1), ["pkg", "add", "--scope", "system", "p"])
+  }
   function test_risky_package_other_keys_cancel() {
     riskyRows()
     keyClick(Qt.Key_Return)
@@ -404,6 +410,45 @@ TestCase {
     verify(hint().includes("Shift+Return From unstable"))
     keyClick(Qt.Key_Return, Qt.ShiftModifier); keyClick(Qt.Key_Return, Qt.ShiftModifier)
     compare(sent(), "pkg add --scope system --unstable git")
+  }
+  function queueRow(row) {
+    fresh()
+    pkg.setTab(6)
+    pkg.pendingData = { ok: true, total: 1, files: [], sources: row.path ? { apps: row.path } : {},
+                        changes: [{ change: "on", marker: "app:a", file: "apps", line: "a.enable = true;" }] }
+    keys.forceActiveFocus(); wait(30)
+  }
+  function test_hinted_queue_keys() {
+    queueRow({ path: "/f/apps.nix" })
+    verify(hint().includes("Return Open file"), hint())
+    Quickshell.launched = []
+    keyClick(Qt.Key_Return)
+    compare(Quickshell.launched, [["omarchy-launch-editor", "/f/apps.nix"]])
+    queueRow({})
+    verify(hint().includes("Return Show details"), hint())
+    keyClick(Qt.Key_Return)
+    compare(pkg.detailText, "a.enable = true;")
+    queueRow({})
+    verify(hint().includes("C Check   Shift+C Dry run"), hint())
+    keyClick(Qt.Key_C)
+    compare(pkg._check.command.slice(1), ["check"])
+    verify(!hint().includes("Check"), hint())
+    queueRow({})
+    keyClick(Qt.Key_C, Qt.ShiftModifier)
+    compare(pkg._check.command.slice(1), ["check", "--dry-run"])
+  }
+  function test_moving_the_caret_cancels_a_confirmation() {
+    riskyRows()
+    search.text = "x"; pkg.results = [{kind:"pkg", name:"p", scope:"system", flags:["broken"]}]; pkg.state = { channel: "stable" }
+    search.forceActiveFocus()
+    keyClick(Qt.Key_Return)
+    compare(pkg.armedAdd, "system:p")
+    search.forceActiveFocus()
+    keyClick(Qt.Key_Left)
+    compare(pkg.armedAdd, "")
+    pkg.addFromOtherChannel(); compare(pkg.armedChannel, "p")
+    keyClick(Qt.Key_Right)
+    compare(pkg.armedChannel, "")
   }
   function test_stale_index_line_names_working_keys() {
     fresh()

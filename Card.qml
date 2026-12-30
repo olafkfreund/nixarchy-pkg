@@ -81,9 +81,10 @@ Item {
     if (!m || m.naming) return ""
     const list = key => root.typing ? "" : key
     const keys = (...parts) => parts.filter(p => p).join("   ")
-    if (m.flakeTab && !m.inspected && m.query.length > 0) return "Return Inspect"
-    const checks = m.queueTab ? list("C Check   Shift+C Dry run") : ""
-    if (!r) return checks
+    // A typed reference takes RETURN; the row keeps its other keys.
+    const typed = m.flakeTab && !m.inspected && m.query.length > 0 ? "Return Inspect" : ""
+    const checks = m.queueTab && !m.checkRunning && !m.applying ? list("C Check   Shift+C Dry run") : ""
+    if (!r) return typed || checks
     if (r.scope === "user" && !m.userScope.available) return ""
     switch (m.tab) {
       case 0:
@@ -101,8 +102,8 @@ Item {
       case 5:
         if (r.kind === "declare") return "Return Name it"
         if (r.kind === "module" || r.kind === "package" || r.kind === "overlay") return "Return Show how to use"
-        if (r.kind !== "declared") return ""
-        return keys(r.flake === false || r.follows || r.inspectable === false ? "" : "Return Inspect",
+        if (r.kind !== "declared") return typed
+        return keys(typed || r.flake === false || r.follows || r.inspectable === false ? typed : "Return Inspect",
                     r.mine === false ? "" : list("Space Remove"),
                     r.follows || r.locked === false ? "" : list("U Update"))
       case 6: return keys(r.path ? "Return Open file" : r.detail ? "Return Show details" : "", checks)

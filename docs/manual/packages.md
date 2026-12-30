@@ -76,7 +76,8 @@ amount of it.
 
 `unfree` packages are added with one press. `broken`, `insecure` and `in Apps`
 take two: the first says why, and for an app names the entry in Apps, and the
-second adds the package anyway. Use the same key both times. Another key,
+second adds the package anyway. `RETURN`, `SPACE` and a click count as the
+same press; `CTRL+RETURN`, for the user scope, needs its own two. Another key,
 another row or ten seconds cancels, and holding the key down does not count.
 
 A row with `■` is already in your selection.
