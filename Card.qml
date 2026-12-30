@@ -39,8 +39,9 @@ Item {
     // Only while someone can see it: the Card outlives a closed menu.
     running: root.waiting && !Style.reduceMotion && Boolean(root.Window.window && root.Window.window.visible)
   }
+  readonly property bool catalogue: Boolean(model && (model.tabName === "Apps" || model.tabName === "Services"))
   // Apps and Services rows carry an icon; the other tabs don't.
-  readonly property bool showIcons: root.model && root.model.tab <= 1
+  readonly property bool showIcons: catalogue
 
   // Queue rows say how much they matter: a conflict or a failed check is
   // urgent, other check results stand out, notes recede.
@@ -86,10 +87,10 @@ Item {
     const checks = m.queueTab && !m.checkRunning && !m.applying ? list("C Check   Shift+C Dry run") : ""
     if (!r) return typed || checks
     if (r.scope === "user" && !m.userScope.available) return ""
-    switch (m.tab) {
-      case 0:
-      case 1: return r.settings === true ? "" : r.enabled ? "Return Turn off" : "Return Turn on"
-      case 2: {
+    switch (m.tabName) {
+      case "Apps":
+      case "Services": return r.settings === true ? "" : r.enabled ? "Return Turn off" : "Return Turn on"
+      case "Selection": {
         if (!m.searching) return "Return Remove"
         if ((r.flags || []).some(f => f.indexOf("curated:") === 0)) return "Return Show in Apps"
         const mine = m.state ? m.state.channel : ""
@@ -98,16 +99,16 @@ Item {
                     m.userScope.available ? "Ctrl+Return Queue for user" : "",
                     other ? "Shift+Return From " + other + " (separate download)" : "")
       }
-      case 3: return keys("Return Edit", m.searching ? "" : list("Space Remove"))
-      case 4: return "Return Mark as reviewed"
-      case 5:
+      case "Options": return keys("Return Edit", m.searching ? "" : list("Space Remove"))
+      case "Drafts": return "Return Mark as reviewed"
+      case "Flakes":
         if (r.kind === "declare") return "Return Name it"
         if (r.kind === "module" || r.kind === "package" || r.kind === "overlay") return "Return Show how to use"
         if (r.kind !== "declared") return typed
         return keys(typed || r.flake === false || r.follows || r.inspectable === false ? typed : "Return Inspect",
                     r.mine === false ? "" : list("Space Remove"),
                     r.follows || r.locked === false ? "" : list("U Update"))
-      case 6: return keys(r.path ? "Return Open file" : r.detail ? "Return Show details" : "", checks)
+      case "Queue": return keys(r.path ? "Return Open file" : r.detail ? "Return Show details" : "", checks)
     }
     return ""
   }
@@ -125,7 +126,7 @@ Item {
     if (typeof r.preview === "string")
       return plain(r.preview).split("\n")
               .filter(l => !l.trim().startsWith("ctrl-")).join("\n")
-    if (root.model && root.model.tab <= 1) {
+    if (root.catalogue) {
       // Groups, blank line between: a missing field must not leave a gap.
       // The catalogue's label already ends "(Category)"; don't say it twice.
       const cat = r.category && (r.label || "").indexOf("(" + r.category + ")") < 0 ? r.category : ""
@@ -137,7 +138,7 @@ Item {
   }
   readonly property bool showPreview: previewText.length > 0 && width >= Style.space(760)
   readonly property string detailText: previewText || (currentRow && currentRow.detail ? String(currentRow.detail) : "")
-  readonly property bool packageSearch: Boolean(model && model.tab === 2 && model.searching)
+  readonly property bool packageSearch: Boolean(model && model.tabName === "Selection" && model.searching)
   readonly property string scopeStatus: {
     if (!packageSearch || !model.userScope) return ""
     const scope = model.userScope.available ? (model.userScope.note || "")
@@ -263,7 +264,7 @@ Item {
     id: scope
     objectName: "scope"
     anchors { top: header.bottom; left: parent.left; right: parent.right }
-    visible: Boolean(root.model && root.model.tab === 2 && !root.model.searching)
+    visible: Boolean(root.model && root.model.tabName === "Selection" && !root.model.searching)
     height: visible ? scopeText.implicitHeight + Style.space(6) : 0
 
     Text {
@@ -304,7 +305,7 @@ Item {
 
     // Category headers on Apps and Services. A section takes no model index,
     // so cursor, rowAt and count are unaffected.
-    section.property: root.model && root.model.tab < 2 ? "section" : ""
+    section.property: root.catalogue ? "section" : ""
     section.delegate: Text {
       required property string section
       width: ListView.view ? ListView.view.width : 0
@@ -514,8 +515,8 @@ Item {
           // and the tab that needs saying most would be the one not saying
           // it. Flakes is handled above, ahead of `searching`, for the same
           // reason with a different shadow.
-          : root.model.tab === 2 ? "no packages in your nixarchy selection yet \u2014 / to search nixpkgs"
-          : root.model.tab === 3 ? "type to search NixOS options"
+          : root.model.tabName === "Selection" ? "no packages in your nixarchy selection yet \u2014 / to search nixpkgs"
+          : root.model.tabName === "Options" ? "type to search NixOS options"
           : root.model.indexTab ? "type to search nixpkgs"
           : "nothing here yet"
       textFormat: Text.PlainText

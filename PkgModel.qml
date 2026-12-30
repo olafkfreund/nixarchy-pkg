@@ -37,8 +37,8 @@ Singleton {
   property int tab: 0
   // The number a tab label carries, or "" for none. Same rule as the bar badge.
   function tabCount(i) {
-    if (i === 2) return state && state.packages ? String(state.packages.length) : ""
-    if (i === 6) return homeIssue ? (homeIssue.status === "blocked" ? "!" : "?")
+    if (tabs[i] === "Selection") return state && state.packages ? String(state.packages.length) : ""
+    if (tabs[i] === "Queue") return homeIssue ? (homeIssue.status === "blocked" ? "!" : "?")
                       : queued > 0 ? String(queued)
                       : (queued === -1 && queueError ? "?" : "")
     return ""
@@ -190,20 +190,20 @@ Singleton {
   // what is already known rather than asking the index -- instant, and it
   // keeps the enabled state that a search row would not carry.
   readonly property bool searching: query.trim().length > 0
-  readonly property bool indexTab: tab === 2 || tab === 3
-  readonly property bool flakeTab: tab === 5
-  readonly property bool queueTab: tab === 6
+  readonly property bool indexTab: tabName === "Selection" || tabName === "Options"
+  readonly property bool flakeTab: tabName === "Flakes"
+  readonly property bool queueTab: tabName === "Queue"
 
   function rows() {
     if (indexTab && searching) return results
-    switch (tab) {
-      case 0: return catalogueRows(state.apps || [], "apps.nix")
-      case 1: return catalogueRows(state.services || [], "services.nix")
-      case 2: return state.packages || []
-      case 3: return state.options || []
-      case 4: return state.drafts || []
-      case 5: return flakeRows()
-      case 6: return queueRows()
+    switch (tabName) {
+      case "Apps": return catalogueRows(state.apps || [], "apps.nix")
+      case "Services": return catalogueRows(state.services || [], "services.nix")
+      case "Selection": return state.packages || []
+      case "Options": return state.options || []
+      case "Drafts": return state.drafts || []
+      case "Flakes": return flakeRows()
+      case "Queue": return queueRows()
     }
     return []
   }
@@ -456,6 +456,8 @@ Singleton {
     cursor = Math.max(0, Math.min(n - 1, cursor + delta))
   }
 
+  function showTab(name) { setTab(tabs.indexOf(name)) }
+
   function setTab(i) {
     var next = Math.max(0, Math.min(tabs.length - 1, i))
     disarm()
@@ -642,7 +644,7 @@ Singleton {
         if (data === null || typeof data !== "object")
           data = { ok: false, error: "could not read the adapter" }
         root._absorbOptions(data, true)
-        if (data.ok === true && root.tab === 3 && root.searching) root.runSearch()
+        if (data.ok === true && root.tabName === "Options" && root.searching) root.runSearch()
         root._optionsAbsorbed = true
         root._optionsRerun()
       }
@@ -799,7 +801,7 @@ Singleton {
     refreshPending()
     // A write changes what an option row says (set, current), so a search
     // on the Options tab is asked again rather than left showing the past.
-    if (tab === 3 && searching) runSearch()
+    if (tabName === "Options" && searching) runSearch()
     if (_reader.running || !_readerAbsorbed) { _readerAgain = true; return }
     _readerAbsorbed = false
     _reader.command = [script, "state"]
@@ -912,7 +914,7 @@ Singleton {
     searchError = ""
     // `--` last, so a query starting with a dash is a query (#30).
     _searcher.command = [script, "search",
-                         "--kind", tab === 2 ? "pkg" : "opt",
+                         "--kind", tabName === "Selection" ? "pkg" : "opt",
                          "--limit", "60", "--", query.trim()]
     _searcher.running = true
   }
@@ -957,7 +959,7 @@ Singleton {
   function activate() {
     var row = rowAt(cursor)
     // Before disarm(), which would forget the first press.
-    if (tab === 2 && searching && row) { addPackage(row, "system"); return }
+    if (tabName === "Selection" && searching && row) { addPackage(row, "system"); return }
     disarm()
     if (!row) return
     if (row.scope === "user" && !userScope.available) {
@@ -976,13 +978,13 @@ Singleton {
         + " \u2014 edit it in " + (root.state.files ? root.state.files.apps : "apps.nix")
       return
     }
-    switch (tab) {
-      case 0: write(["toggle", "app", row.id]); break
-      case 1: write(["toggle", "service", row.id]); break
-      case 2: write(["pkg", "remove", "--scope", row.scope || "system", row.attr]); break
-      case 3: write(["opt", "remove", "--scope", row.scope || "system", row.path]); break
-      case 4: write(["draft", "undraft", row.name]); break
-      case 5:
+    switch (tabName) {
+      case "Apps": write(["toggle", "app", row.id]); break
+      case "Services": write(["toggle", "service", row.id]); break
+      case "Selection": write(["pkg", "remove", "--scope", row.scope || "system", row.attr]); break
+      case "Options": write(["opt", "remove", "--scope", row.scope || "system", row.path]); break
+      case "Drafts": write(["draft", "undraft", row.name]); break
+      case "Flakes":
         if (row.kind === "declared") inspectRow(row)
         else if (row.kind === "declare") { if (host && host.startNaming) host.startNaming() }
         else if (row.kind === "module" || row.kind === "package" || row.kind === "overlay") {
@@ -999,7 +1001,7 @@ Singleton {
   }
 
   function addInUserScope() {
-    if (tab !== 2 || !searching) return
+    if (tabName !== "Selection" || !searching) return
     var row = rowAt(cursor)
     if (!row) return
     if (!userScope.available) { reportError(userScope.reason); return }
@@ -1032,7 +1034,7 @@ Singleton {
   // The field follows, so what narrows the list can be seen and cleared.
   signal appShown(string id)
   function showApp(id) {
-    setTab(0)
+    showTab("Apps")
     appShown(id)
     setQuery(id)
     cursor = Math.max(0, rows().findIndex(r => r.id === id))
@@ -1082,7 +1084,7 @@ Singleton {
   // -- so for this request there is no evidence, and borrowing the
   // default channel's would be a confident lie.
   function addFromOtherChannel() {
-    if (!indexTab || !searching || tab !== 2) return
+    if (tabName !== "Selection" || !searching) return
     var row = rowAt(cursor)
     if (!row) return
     if (appOf(row) !== "") { addPackage(row, "other"); return }
