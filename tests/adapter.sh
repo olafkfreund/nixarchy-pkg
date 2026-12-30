@@ -606,7 +606,7 @@ check "a blank search is refused" jq -e '.ok == false' <<<"$(stub_search -- "   
 REC=$(mktemp -d)
 for t in awk sort; do
   # shellcheck disable=SC2016 # written into the stand-in.
-  printf '#!/usr/bin/env bash\ncase "$*" in *"-v lim="*|*"-k1,1n"*) printf "%s %%s\\n" "${LC_ALL-unset}" >>"%s/log" ;; esac\nexec %s "$@"\n' \
+  printf '#!/usr/bin/env bash\ncase "$*" in *"-v per="*|*"-k1,1n"*) printf "%s %%s\\n" "${LC_ALL-unset}" >>"%s/log" ;; esac\nexec %s "$@"\n' \
     "$t" "$REC" "$(command -v "$t")" >"$REC/$t"
   chmod +x "$REC/$t"
 done
@@ -617,6 +617,31 @@ TIECACHE=$(mktemp -d); mkdir "$TIECACHE/nixarchy"
 printf 'pkg\tabc\ttied\t\t\npkg\tZed\ttied\t\t\npkg\teditor\t\303\211cole editor\t\t\n' >"$TIECACHE/nixarchy/index.tsv"
 tie_search() { XDG_CACHE_HOME="$TIECACHE" "$ADAPTER" search "$@"; }
 check "capitals come first among ties, also at the limit" jq -e '.rows | map(.name) == ["Zed"]' <<<"$(tie_search --limit 1 -- tied)"
+# Find asks for options and packages at once (#128). All 30 packages rank
+# above all 30 options, and other kinds match too.
+PKCACHE=$(mktemp -d); mkdir -p "$PKCACHE/nixarchy"
+{
+  for i in $(seq 10 39); do printf 'pkg\tfoo%s\ta thing\t\t\n' "$i"; done
+  for i in $(seq 10 39); do printf 'opt\tprograms.x%s.enable\tabout foo\tboolean\t\n' "$i"; done
+  printf 'app\tfoo\tFoo\t\t\nflatpak\tfoo\tFoo\t\t\nnew\tfoo\tdraft foo\t\t\n'
+} >"$PKCACHE/nixarchy/index.tsv"
+per_search() { XDG_CACHE_HOME="$PKCACHE" "$ADAPTER" search "$@"; }
+out=$(per_search --per-kind 20 -- foo)
+check "--per-kind returns the best of each kind, and no other kind" jq -e '
+  [.rows[] | select(.kind == "pkg") | .name] == [range(10; 30) | "foo\(.)"]
+  and [.rows[] | select(.kind == "opt") | .name] == [range(10; 30) | "programs.x\(.).enable"]
+  and (.rows | length) == 40' <<<"$out"
+check "the same for --per-kind=N" jq -e '.rows | length == 4' <<<"$(per_search --per-kind=2 -- foo)"
+for args in "--per-kind 2 --kind pkg" "--kind pkg --per-kind 2" "--per-kind 2 --limit 5" "--limit 5 --per-kind 2"; do
+  # shellcheck disable=SC2086 # the words are the flags
+  check "refuses $args" jq -e '.ok == false and (.error | contains("--per-kind"))' <<<"$(per_search $args -- foo)"
+done
+for args in "--per-kind" "--per-kind x" "--per-kind="; do
+  # shellcheck disable=SC2086
+  check "a bad $args is a value" jq -es 'length == 1 and .[0].ok == false and (.[0].error | contains("--per-kind"))' <<<"$(per_search foo $args)"
+done
+check "an empty --limit= is still refused" jq -e '.ok == false' <<<"$(per_search --limit= -- foo)"
+rm -rf "$PKCACHE"
 check "an accented word matches as typed" jq -e '.rows | map(.name) == ["editor"]' <<<"$(tie_search -- $'\303\211cole')"
 check "and not in the other case" jq -e '.ok and .rows == []' <<<"$(tie_search -- $'\303\251cole')"
 rm -r "$TIECACHE"

@@ -7,7 +7,7 @@
 # nixarchy writers that already know how to edit those files safely.
 #
 #   state                        the catalogue and what is selected
-#   search <query> [--kind K] [--limit N]
+#   search <query> [--kind K] [--limit N] | [--per-kind N]
 #                                rows from the nixpkgs/options index
 #   toggle app|service <id>      turn a catalogue row on or off
 #   pkg add|remove <attr> [--stable|--unstable]
@@ -654,15 +654,17 @@ labels_tsv() {
 # type for an option -- the same column meaning two things, which is why
 # they are separated here rather than handed over raw.
 cmd_search() {
-  local query="" kind="" limit=50
+  local query="" kind="" limit="" per_kind=""
   while [ $# -gt 0 ]; do
     case "$1" in
       # A flag without its value used to end the script inside `shift 2`,
       # printing nothing at all (#30).
       --kind)  [ $# -ge 2 ] || die "--kind needs a value";  kind=$2;  shift 2 ;;
-      --limit) [ $# -ge 2 ] || die "--limit needs a value"; limit=$2; shift 2 ;;
+      --limit) [ $# -ge 2 ] || die "--limit needs a value"; limit=${2:-none}; shift 2 ;;
+      --per-kind) [ $# -ge 2 ] || die "--per-kind needs a value"; per_kind=${2:-none}; shift 2 ;;
       --kind=*)  kind=${1#*=};  shift ;;
-      --limit=*) limit=${1#*=}; shift ;;
+      --per-kind=*) per_kind=${1#*=}; per_kind=${per_kind:-none}; shift ;;
+      --limit=*) limit=${1#*=}; limit=${limit:-none}; shift ;;
       # Everything after -- is the query, so one can start with a dash.
       --) shift; query=${1-}; break ;;
       -*) die "unknown flag: $1" ;;
@@ -671,7 +673,11 @@ cmd_search() {
   done
 
   query="${query#"${query%%[![:space:]]*}"}"; query="${query%"${query##*[![:space:]]}"}"
-  [ -n "$query" ] || die "usage: nixarchy-pkg search [--kind pkg|opt|app] [--limit N] [--] <query>"
+  [ -n "$query" ] || die "usage: nixarchy-pkg search [--kind pkg|opt|app] [--limit N] | [--per-kind N] [--] <query>"
+  # At most N options and N packages, so neither can push the other out (#128).
+  case "$per_kind" in *[!0-9]*) die "--per-kind takes a number, not '$per_kind'" ;; esac
+  [ -z "$per_kind" ] || [ -z "$kind$limit" ] || die "--per-kind cannot be combined with --kind or --limit"
+  limit=${limit:-50}
   case "$limit" in ''|*[!0-9]*) die "--limit takes a number, not '$limit'" ;; esac
   case "$kind" in ''|pkg|opt|app) ;; *) die "--kind takes pkg, opt or app, not '$kind'" ;; esac
   [ -s "$INDEX" ] || die "no search index yet -- run: nixarchy-pkg reindex"
@@ -690,9 +696,10 @@ cmd_search() {
   # only A to Z need to ignore case here (#123).
   jq -n \
     --rawfile rows <(
-      LC_ALL=C awk -F'\t' -v OFS='\t' -v q="$query" -v want="$kind" -v lim="$limit" -v idx="$INDEX" -v rows="$rowsfile" -v user_available="$user_available" '
+      LC_ALL=C awk -F'\t' -v OFS='\t' -v q="$query" -v want="$kind" -v per="$per_kind" -v idx="$INDEX" -v rows="$rowsfile" -v user_available="$user_available" '
         BEGIN { n = split(tolower(q), w, " ") }
         want != "" && $1 != want { next }
+        per != "" && $1 != "pkg" && $1 != "opt" { next }
         # Option rows come from the flake when its cache is usable. Hide user
         # rows until the installed writer and this host can handle them.
         FILENAME == idx && rows != "" && $1 == "opt" { next }
@@ -710,7 +717,8 @@ cmd_search() {
           # Shorter names first within a rank: "git" beats "gitAndTools.git-extras"
           print best, length($2), $1, $2, $3, $4, $5, (FILENAME == idx ? "system" : $6), (FILENAME == idx && $1 == "pkg" ? $6 : "")
         }
-      ' "$INDEX" ${rowsfile:+"$rowsfile"} | LC_ALL=C sort -t"$(printf '\t')" -k1,1n -k2,2n | head -n "$limit" | cut -f3-
+      ' "$INDEX" ${rowsfile:+"$rowsfile"} | LC_ALL=C sort -t"$(printf '\t')" -k1,1n -k2,2n |
+        if [ -n "$per_kind" ]; then LC_ALL=C awk -F'\t' -v n="$per_kind" '++seen[$3] <= n'; else head -n "$limit"; fi | cut -f3-
     ) \
     --rawfile extras <(extras_tsv) \
     --argjson stale "$stale" \
