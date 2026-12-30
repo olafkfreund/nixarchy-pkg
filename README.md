@@ -127,21 +127,31 @@ rather than a list that would be missing some.
 
 ## Install
 
-```nix
-{
-  inputs.nixarchy-pkg.url = "github:olafkfreund/nixarchy-pkg";
-
-  # in your Home Manager configuration:
-  programs.nixarchy.plugins.nixarchy-pkg.src =
-    inputs.nixarchy-pkg.packages.${pkgs.system}.default;
-}
-```
-
-Then enable it and bind a key:
+nixarchy installs this plugin and turns it on at your first login. Open it with
+**Install ▸ Packages** or, on a new install, `SUPER+ALT+N`. If it is off:
 
 ```bash
 omarchy plugin enable nixarchy.pkg
 ```
+
+To use a newer version than the one your nixarchy pins:
+
+```nix
+# flake.nix
+inputs.nixarchy-pkg = {
+  url = "github:olafkfreund/nixarchy-pkg";
+  inputs.nixpkgs.follows = "nixpkgs";
+};
+
+# your Home Manager configuration
+programs.nixarchy.plugins."nixarchy.pkg".src =
+  inputs.nixarchy-pkg.packages.${pkgs.stdenv.hostPlatform.system}.default;
+```
+
+The name must be `"nixarchy.pkg"`: under any other name nixarchy's own pinned
+version can win without a message.
+
+AI agents: read [AGENTS.md](AGENTS.md) to install, configure or use the plugin.
 
 To validate it, validate the build, not the installed folder:
 
@@ -154,7 +164,7 @@ Home Manager installs the plugin as a symlink into the store, and
 installed folder fails even though the plugin loads fine
 ([nixarchy#853](https://github.com/olafkfreund/nixarchy/issues/853)).
 
-Pick a chord that is free on your machine — `omarchy menu keybindings --print`
+If your machine has no key for it, pick a chord that is free — `omarchy menu keybindings --print`
 lists what is taken. `SUPER+SHIFT+N` is a common clash (nvim).
 
 ```lua
