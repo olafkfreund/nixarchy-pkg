@@ -40,8 +40,10 @@ The panel opens on Find since #129. Fifteen pictures were taken again that day. 
 **The recorder.** `tools/record-tour.sh VM` drives a running `nixarchy-desktop` virtual machine through `nixarchy vm exec`: `wtype` presses the keys, and `grim` takes one picture after each key or typed letter. `ffmpeg` joins the pictures, each with its own duration, into `tour.webm`, `tour.gif` and `tour-poster.png`. The same scene list gives the stills. This way of taking pictures worked in #125 and #128. The code that records the live screen, restarts the shell and finds an empty workspace is deleted.
 
 - The script refuses a name that is not a running virtual machine, and it runs nothing on the host except `nixarchy vm exec` and `ffmpeg`.
-- It never confirms an apply: the last scene presses `a` once and then Esc.
-- The guest has no list of NixOS options. As in #128, it reads the host's `options.json` through the shared store.
+- It never confirms an apply: the last scene presses `a` once, waits for "a again to rebuild", and presses Esc. The old `--apply-shots` list, whose second `a` switches the system, is deleted.
+- Before the first key it checks inside the guest that the plugin is the build under test, the index is fresh, `search` finds `google-chrome` with its app link and one package marked insecure or broken, and `opt describe` answers for the options shown. If one fails it stops and says which.
+- `--stills` lists every numbered picture except `11-bar-widget.png`, and a dry run must produce exactly that list.
+- The guest is made for this and removed afterwards. It has no list of NixOS options and no index, so the setup of #128 is repeated before the run: a `nixarchy-search` copy that names the host's `options.json` in the shared store, then `reindex`.
 - The bar widget is one small picture, cut from a full screenshot of the same guest.
 
 **The text.** Every manual page is read next to the running panel in the guest, and only what is wrong is changed. "Older shots of a real machine" leaves the showcase.
@@ -58,39 +60,39 @@ The panel opens on Find since #129. Fifteen pictures were taken again that day. 
 
 Title: **The package panel now finds everything in one place**
 
-> The package panel (**Super+Alt+N**, or **Install ▸ Packages**) has a new first tab, explains risky picks before it adds them, and searches about twice as fast.
+> The package panel (**Install ▸ Packages**, or **Super+Alt+N** on newer installs) has a new first tab, explains risky picks before it adds them, and searches about twice as fast.
 >
 > *(picture: 18-find-app.png)*
 >
 > ## New
 >
-> **Find: type once, see everything.** You no longer need to know whether something is an app, a service, an option or a package. Find lists all four, always in that order. If a package also has an app entry, the app comes with it, marked **recommended**, because the app brings its module and defaults.
+> **Find: type once, see everything.** You no longer need to know whether something is an app, a service, an option or a package. Find shows the matches from all four, always in that order. If a package also has an app entry, the app comes with it, marked **recommended**, because the app brings its module and defaults.
 >
-> **Risky picks explain themselves first.** For a package that nixpkgs marks broken or insecure, the first Return says why and the second adds it. For a package that is already in Apps, the second Return takes you to the app.
+> **Risky picks explain themselves first.** For a package that nixpkgs marks broken or insecure, the first Return says why and the second adds it to your queue. For a package that already has an app entry, the second Return takes you to the app instead.
 >
 > *(picture: tour.gif)*
 >
 > **The footer shows the keys that work right now**, on every tab. The option form says which file it will write to.
 >
-> **Search is about twice as fast.** On a test index of 137,000 packages, one search went from 1.0 to 0.4 seconds.
+> **Search is about twice as fast.** On a test index of 137,000 packages and options, one search went from 1.0 to 0.4 seconds.
 >
 > ## Fixed
 >
 > - Editing a list option no longer drops blank items.
-> - Removing a flake input is refused while any of your `.nix` files still uses it.
+> - Removing a flake input is refused while a `.nix` file in your system flake still names it.
 > - Left and Right in the search field no longer change tab.
 > - A finished change is no longer reported as failed when your configuration is large.
 >
 > ## Good to know
 >
 > - The panel opens on Find with the cursor in the search field. **Tab** takes you to Apps, where it used to open.
-> - Find shows at most 20 options and 20 packages. For a broad word such as `git`, type more or use the Selection tab.
+> - Find shows at most 20 options and 20 packages. For a broad word such as `git`, type more, or use the Selection tab for packages and the Options tab for options.
 >
 > ## Getting it
 >
 > Update nixarchy and rebuild as usual. The panel is on by default. If it still looks the same, log out and back in.
 >
-> The [manual](https://olafkfreund.github.io/nixarchy-pkg/manual/) has every key. For AI agents there is now an [AGENTS.md](https://github.com/olafkfreund/nixarchy-pkg/blob/main/AGENTS.md). If something is wrong or missing, reply here or [open an issue](https://github.com/olafkfreund/nixarchy-pkg/issues).
+> Press **?** in the panel for every key; the [manual](https://olafkfreund.github.io/nixarchy-pkg/manual/) explains the rest. For AI agents there is now an [AGENTS.md](https://github.com/olafkfreund/nixarchy-pkg/blob/main/AGENTS.md). If something is wrong or missing, reply here or [open an issue](https://github.com/olafkfreund/nixarchy-pkg/issues).
 
 ## Done when
 
@@ -98,8 +100,8 @@ Title: **The package panel now finds everything in one place**
 |---|---|---|
 | O1 Tour | one frame per scene, looked at; `ffprobe` gives a length under 60 s | pre-merge |
 | O2 Pictures | the new pictures, looked at; the form pictures are 921 by 624 like the others | pre-merge |
-| O3 One script | the script made every new file except the bar picture; `grep` finds no `hyprctl`, `ydotool` or shell restart in it; it exits with an error for an unknown virtual machine | pre-merge |
-| O4 Text | the link check finds no broken link or picture; a list of corrected statements in Evidence | pre-merge |
+| O3 One script | a `--stills` run in the guest writes exactly the numbered pictures in `docs/img` except the bar picture, and a tour run writes the three tour files; `grep` finds no `hyprctl`, `ydotool` or shell restart in it; it exits with an error for an unknown virtual machine | pre-merge |
+| O4 Text | a check of every Markdown link and picture and every HTML `src`, `href` and `poster` in the README, showcase, home page and manual finds no missing file; a list of corrected statements in Evidence | pre-merge |
 | O5 Post | the link to the post, and its pictures load | post-merge |
 
 ## Steps
@@ -140,3 +142,10 @@ None yet.
 ## Evidence
 
 ## Review triage
+
+- codex-plan r1: 5 findings
+- codex-plan r1 F1 the check could pass without the script making every still, and the old list applies for real => fixed (plan/2026-12-30-133-showcase-refresh.md)
+- codex-plan r1 F2 the guest needs options, an index and flags that nothing checked first => fixed (plan/2026-12-30-133-showcase-refresh.md)
+- codex-plan r1 F3 three statements in the post were not exact => fixed (plan/2026-12-30-133-showcase-refresh.md)
+- codex-plan r1 F4 the search advice could send users to the wrong tab => fixed (plan/2026-12-30-133-showcase-refresh.md)
+- codex-plan r1 F5 the link check did not cover the home page video and showcase => fixed (plan/2026-12-30-133-showcase-refresh.md)
