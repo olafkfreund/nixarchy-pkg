@@ -289,7 +289,7 @@ TestCase {
   function test_escape_closes_a_form_whose_describe_died() {
     form.begin({ path: "services.tailscale.enable" })
     describeProc().finish(1)
-    verify(form.error.length > 0)
+    tryVerify(function () { return form.error.length > 0 })
     keyClick(Qt.Key_Escape)
     verify(!form.open)
   }
@@ -758,5 +758,76 @@ TestCase {
     form.error = "another refusal"
     keyClick(Qt.Key_Space)
     compare(form.error, "another refusal")
+  }
+
+  // One item per line cannot hold a blank item, so the list stays Nix (#117).
+  function test_list_with_a_blank_item_stays_nix_data() {
+    return [ { tag: "stored", option: { widget: "list", item: "string", current: { state: "set", value: '[ "one" "" "two" ]' } } },
+             { tag: "default", option: { widget: "list", item: "string", default: '[ "one" "" "two" ]', current: { state: "absent" } } } ]
+  }
+  function test_list_with_a_blank_item_stays_nix(data) {
+    open(data.option)
+    compare(form.widget, "scaffold")
+    var field = findChild(form, "scaffoldField")
+    compare(field.text, '[ "one" "" "two" ]')
+    field.text = field.text.replace("two", "three")
+    form.commit()
+    compare(writeProc().command.slice(-1)[0], '[ "one" "" "three" ]')
+  }
+
+  // The prompt is typed at from a field, so DEL must work from there (#117).
+  function test_cleared_field_then_del_removes_data() {
+    return [ { tag: "string", field: "textField", option: { widget: "string", current: { state: "set", value: '"old"' } } },
+             { tag: "integer", field: "integerField", option: { widget: "integer", current: { state: "set", value: "4" } } },
+             { tag: "list", field: "scaffoldField", ctrl: true, option: { widget: "list", item: "string", current: { state: "set", value: '[ "a" ]' } } },
+             { tag: "scaffold", field: "scaffoldField", ctrl: true, option: { widget: "scaffold", current: { state: "set", value: "x" } } },
+             { tag: "package", field: "packageField", option: { widget: "package", current: { state: "set", value: "pkgs.hello" } } } ]
+  }
+  function test_cleared_field_then_del_removes(data) {
+    open(data.option)
+    var field = findChild(form, data.field)
+    tryCompare(field, "activeFocus", true)
+    // While typing, DEL is an edit.
+    field.cursorPosition = 0; var before = field.text
+    keyClick(Qt.Key_Delete)
+    compare(field.text, before.slice(1)); verify(!form.armedRemove)
+    field.text = ""
+    keyClick(Qt.Key_Return, data.ctrl ? Qt.ControlModifier : Qt.NoModifier)
+    verify(form.armedRemove)
+    // Any other key takes the prompt back and returns to the field.
+    keyClick(Qt.Key_X)
+    verify(!form.armedRemove); tryCompare(field, "activeFocus", true); compare(writeProc(), null)
+    keyClick(Qt.Key_Return, data.ctrl ? Qt.ControlModifier : Qt.NoModifier)
+    keyClick(Qt.Key_Delete)
+    compare(writeProc().command.slice(1).join(" "), "opt remove --scope system p.q")
+  }
+
+  function test_dead_concrete_describe_drops_held_value() {
+    var field = openTemplate("users.users.<name>.shell")
+    field.text = "alice"; form.boolValue = true; form.touched = true
+    form.commit()
+    describeProc().finish(1)
+    tryCompare(form, "awaitingConcrete", false)
+    compare(form.concreteValue, null); compare(form.path, "users.users.<name>.shell"); verify(form.error.length > 0)
+    keyClick(Qt.Key_Return)
+    compare(writeProcess().command.length, 0)
+  }
+  function test_concrete_answer_just_after_the_exit_counts() {
+    var field = openTemplate("users.users.<name>.shell")
+    field.text = "alice"; form.boolValue = true; form.touched = true
+    form.commit()
+    var p = describeProc()
+    p.finish(0)
+    p.deliver(JSON.stringify({ ok: true, path: "users.users.alice.shell", template: "users.users.<name>.shell",
+      widget: "boolean", default: "false", current: { state: "absent" } }))
+    wait(20)
+    compare(form.error, "")
+    compare(writeProc().command.slice(-2).join(" "), "users.users.alice.shell true")
+  }
+  function test_form_names_the_scopes_file() {
+    form.begin({ path: "p.q", scope: "user" })
+    describeProc().deliver(JSON.stringify({ ok: true, path: "p.q", scope: "user", widget: "boolean", current: { state: "set", value: "true" } }))
+    wait(20)
+    verify(walk(form, function (o) { return o.text === "set in home.nix:  true" }).length === 1)
   }
 }

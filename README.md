@@ -87,9 +87,10 @@ placement, catalogue drift, unfree policy, the stable/unstable channel
 escape, backups and the parse check. This plugin is a front-end, and
 `bin/nixarchy-pkg` is the whole of its contact with the machine.
 
-It writes to `~/.config/nixarchy/apps.nix` and `services.nix`, and nowhere
-else — with one exception, the [Flakes](#flakes) tab, which appends one marked
-line to your system flake and locks it. Never the copy of the selection under
+It writes to `~/.config/nixarchy/apps.nix` and `services.nix`, and to
+`home.nix` for what you add in user scope — and nowhere else, with one
+exception: the [Flakes](#flakes) tab, which appends one marked line to your
+system flake and locks it. Never the copy of the selection under
 the flake.
 
 It lists the same way. The Selection tab shows the packages nixarchy
@@ -102,8 +103,10 @@ behind.
 
 ## The option forms, honestly
 
-Booleans, enums, integers and simple strings get a real widget. Lists,
-`null or T`, attribute sets, submodules and functions do not: an option's
+Booleans, enums, integers, strings, packages and lists of strings or integers
+get a real widget, also when they may be `null`
+([the full table](docs/manual/options.md)). Attribute sets, submodules,
+functions and other lists do not: an option's
 value is arbitrary Nix, and a form that pretended otherwise would write
 plausible-looking wrong configuration. Those show the option's own example
 as a starting shape to edit.
@@ -115,7 +118,7 @@ a line that reads as a decision and is not one.
 **An option already set opens on its value** — the expression written in
 `apps.nix`, not whatever NixOS evaluates it to — and writing a different one
 changes that line in place. A value the widget cannot hold exactly, such as
-`lib.mkDefault true`, opens as its own text. An enum whose alternatives are
+`lib.mkDefault true` or a list with an empty item, opens as its own text. An enum whose alternatives are
 not all plain strings or numbers gets the scaffold, with a note saying so,
 rather than a list that would be missing some.
 

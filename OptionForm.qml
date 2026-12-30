@@ -30,6 +30,7 @@ FocusScope {
   property var option: ({})
   property string path: ""
   property string scope: "system"
+  readonly property string scopeFile: scope === "user" ? "home.nix" : "apps.nix"
   property string templatePath: ""
   property bool awaitingConcrete: false
   property var concreteValue: null
@@ -95,12 +96,7 @@ FocusScope {
         // Late: the form closed, or moved on to another option.
         if (!root.open || (data && data.path && (data.path !== root.path || (data.scope || "system") !== root.scope))) return
         if (!data || data.ok === false) {
-          root.error = data && data.error ? String(data.error) : "could not read that option"
-          root.awaitingConcrete = false
-          root.concreteValue = null
-          root.path = root.templatePath
-          root.option = ({})
-          root.touched = false
+          root.describeFailed(data && data.error ? String(data.error) : "could not read that option")
           return
         }
         root.error = ""
@@ -113,11 +109,24 @@ FocusScope {
     }
     // Without this a describe that never answers
     // leaves the form open showing neither an option nor a reason (#43).
+    // Exit and answer come in either order, so this waits a tick for one.
     onExited: function (code, status) {
-      if (root.open && root.error === "" && !root.option.path)
-        root.error = "the adapter ended without answering (exit " + code
-                   + "); that option could not be read"
+      Qt.callLater(function () {
+        if (!root.open || describe.running) return
+        if (root.awaitingConcrete || (root.error === "" && !root.option.path))
+          root.describeFailed("the adapter ended without answering (exit " + code
+                              + "); that option could not be read")
+      })
     }
+  }
+
+  function describeFailed(why) {
+    root.error = why
+    root.awaitingConcrete = false
+    root.concreteValue = null
+    root.path = root.templatePath
+    root.option = ({})
+    root.touched = false
   }
 
   // The write itself runs in PkgModel, which the engine owns, so closing the
@@ -230,7 +239,10 @@ FocusScope {
       ? option.example : (option.default || "")
     if (option.widget === "list") {
       var defaultItems = parseList(String(option.default || ""), option.item)
-      scaffoldField.text = defaultItems === null ? "" : (defaultItems.length ? defaultItems.join("\n") : "[ ]")
+      if (defaultItems !== null && current.state !== "set" && !linesHold(defaultItems)) {
+        forceScaffold = true
+        scaffoldField.text = String(option.default)
+      } else scaffoldField.text = defaultItems === null ? "" : (defaultItems.length ? defaultItems.join("\n") : "[ ]")
     }
     if (option.widget === "string" && option.multiline === true)
       scaffoldField.text = decodeString(String(option.default || "")) || ""
@@ -261,8 +273,7 @@ FocusScope {
           break
         case "list":
           var items = parseList(v, option.item)
-          // shortcut: a lone empty or "[ ]" item collides with the field's no-write and empty-list values; keep its Nix expression.
-          if (items !== null && !(items.length === 1 && (items[0] === "" || items[0] === "[ ]"))) {
+          if (items !== null && linesHold(items)) {
             scaffoldField.text = items.length ? items.join("\n") : "[ ]"; held = true
           }
           break
@@ -301,13 +312,17 @@ FocusScope {
       // Closed in the meantime: taking the keyboard now would take it
       // from the list the form was closed back to.
       if (!root.open) return
-      if (root.nameSlots.length > 0 && root.option.template === null) nameFields.itemAt(0).forceActiveFocus()
-      else if (root.multilineEditor) scaffoldField.forceActiveFocus()
-      else if (root.widget === "string")   textField.forceActiveFocus()
-      else if (root.widget === "integer") integerField.forceActiveFocus()
-      else if (root.widget === "package") packageField.forceActiveFocus()
-      else                                 root.forceActiveFocus()
+      root.focusEditor()
     })
+  }
+
+  function focusEditor() {
+    if (root.nameSlots.length > 0 && root.option.template === null) nameFields.itemAt(0).forceActiveFocus()
+    else if (root.multilineEditor) scaffoldField.forceActiveFocus()
+    else if (root.widget === "string")   textField.forceActiveFocus()
+    else if (root.widget === "integer") integerField.forceActiveFocus()
+    else if (root.widget === "package") packageField.forceActiveFocus()
+    else                                 root.forceActiveFocus()
   }
 
   property bool boolValue: false
@@ -362,6 +377,13 @@ FocusScope {
       end = token.lastIndex
     }
     return body.slice(end).trim() ? null : out
+  }
+
+  // Whether one item per line gives these items back. A blank line is
+  // dropped, and a lone "[ ]" means the empty list, so neither does (#117).
+  function linesHold(items) {
+    return items.every(function (item) { return item.trim().length > 0 })
+      && !(items.length === 1 && items[0].trim() === "[ ]")
   }
 
   function listLines() {
@@ -437,6 +459,7 @@ FocusScope {
     var value = root.concreteValue === null ? nixValue() : root.concreteValue
     root.concreteValue = null
     if (widget === "package" && touched && !nullSelected && !packageAttr) {
+      if (current.state === "set" && !packageField.text.trim()) { armRemove(); return }
       root.error = "choose a package from the search results. Nothing was changed."
       return
     }
@@ -537,7 +560,14 @@ FocusScope {
 
   function armRemove() {
     root.armedRemove = true
-    root.error = "DEL again removes " + path + " from " + (scope === "user" ? "home.nix" : "apps.nix") + "; ESC keeps it"
+    root.error = "DEL again removes " + path + " from " + scopeFile + "; ESC keeps it"
+    // Armed from a field, that field would take the DEL as an edit. It lets
+    // go first: a scope hands the keyboard back to a child that has not (#117).
+    textField.focus = false
+    integerField.focus = false
+    scaffoldField.focus = false
+    packageField.focus = false
+    root.forceActiveFocus()
   }
 
   function disarmRemove() {
@@ -574,7 +604,10 @@ FocusScope {
       return
     }
     if (root.removeKey(event)) return
-    root.disarmRemove()
+    if (root.armedRemove) {
+      root.disarmRemove()
+      root.focusEditor()
+    }
     if (root.option.nullable === true && event.key === Qt.Key_N && (event.modifiers & Qt.ControlModifier)) {
       root.nullSelected = !root.nullSelected; root.touched = true; event.accepted = true; return
     }
@@ -677,8 +710,8 @@ FocusScope {
         width: parent.width
         visible: root.current.state !== "absent"
         text: root.current.state === "set"
-          ? "set in apps.nix:  " + String(root.current.value || "")
-          : "a scaffold for this is in apps.nix"
+          ? "set in " + root.scopeFile + ":  " + String(root.current.value || "")
+          : "a scaffold for this is in " + root.scopeFile
         textFormat: Text.PlainText
         elide: Text.ElideRight
         font.family: root.fontFamily
@@ -966,10 +999,10 @@ FocusScope {
         text: (root.widget === "boolean" ? "SPACE toggles   RETURN writes   ESC cancels"
             : root.widget === "enum"    ? "j / k choose    RETURN writes   ESC cancels"
             : root.multilineEditor
-              ? "CTRL+RETURN writes   ESC cancels   \u2014 RETURN is a newline, empty keeps the " + (root.current.state === "set" ? "current value" : "default")
-              : "RETURN writes   ESC cancels   \u2014 empty keeps the " + (root.current.state === "set" ? "current value" : "default"))
+              ? "CTRL+RETURN writes   ESC cancels   \u2014 RETURN is a newline, " + (root.current.state === "set" ? "clear it to remove" : "empty keeps the default")
+              : "RETURN writes   ESC cancels   \u2014 " + (root.current.state === "set" ? "clear it to remove" : "empty keeps the default"))
               + (root.option.nullable === true ? "   CTRL+N toggles null" : "")
-              + (root.current.state === "set" ? "   DEL removes" : "")
+              + (root.current.state === "set" && (root.widget === "boolean" || root.widget === "enum") ? "   DEL removes" : "")
         textFormat: Text.PlainText
         font.family: root.fontFamily
         font.pixelSize: Style.font.title

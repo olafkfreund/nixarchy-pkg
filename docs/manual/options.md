@@ -115,13 +115,18 @@ is nix's own words rather than a guess at them.
 `RETURN` on an option that is already set opens the form on its value.
 Change it and press `RETURN`, and the line is replaced where it stands, in one
 step that either changes it or leaves the file exactly as it was. A value the
-widget cannot hold exactly — `lib.mkDefault true`, an expression — opens as its
-own text to edit.
+widget cannot hold exactly — `lib.mkDefault true`, an expression, a list with an
+empty item — opens as its own text to edit.
 
 ## Removing one
 
 `SPACE` on an option row that is already set removes it. The option reverts
 to its default, which is what it was before you touched it.
+
+The form removes it too. On a boolean or an enum, press `DELETE` twice. In a
+field, clear the text and write it: the form asks, and `DELETE` removes the
+option. Any other key goes back to the field, and `ESCAPE` closes the form and
+keeps the option.
 
 ## User scope
 

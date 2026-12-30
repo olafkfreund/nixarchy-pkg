@@ -347,6 +347,30 @@ check "refuses to remove an input still referred to" \
   jq -e '.ok == false' <<<"$(NIXARCHY_FLAKE="$FK" "$ADAPTER" flake remove lib 2>&1 || true)"
 sed -i '/# inputs.lib.nixosModules.default/d' "$FK/flake.nix"
 
+# The scan must see what a symlinked flake directory holds (/etc/nixos often
+# is one), and a module that is only named like a build link (#117).
+ln -s "$FK" "$FLAKE_TMP/link"
+mkdir "$FK/modules"; printf '{ inputs, ... }: { imports = [ inputs.lib.nixosModules.default ]; }\n' > "$FK/modules/results.nix"
+before_nix=$(md5sum < "$FK/flake.nix"); before_lock=$(md5sum < "$FK/flake.lock")
+for d in "$FK" "$FLAKE_TMP/link"; do
+  # shellcheck disable=SC2016 # a jq variable, passed through --arg.
+  check "refuses while modules/results.nix uses it (${d##*/})" \
+    jq -e --arg at "$d/modules/results.nix:1" '.ok == false and (.error | contains($at))' \
+    <<<"$(NIXARCHY_FLAKE="$d" "$ADAPTER" flake remove lib 2>&1 || true)"
+done
+rm -r "$FK/modules"
+mkdir -p "$FK/.git/shut"; chmod 0 "$FK/.git/shut"; printf 'inputs.lib' > "$FK/.git/x.nix"
+check "nothing under .git is scanned" jq -e '.ok == true' <<<"$(NIXARCHY_FLAKE="$FK" "$ADAPTER" flake remove lib 2>&1 || true)"
+rmdir "$FK/.git/shut"; rm "$FK/.git/x.nix"
+NIXARCHY_FLAKE="$FK" "$ADAPTER" flake add lib "path:$FLAKE_TMP/lib" >/dev/null 2>&1 || true
+before_nix=$(md5sum < "$FK/flake.nix"); before_lock=$(md5sum < "$FK/flake.lock")
+# An empty answer means "go ahead", so a scan that failed must not look like one.
+FBIN=$(mktemp -d -p "$FLAKE_TMP"); printf '#!/bin/sh\nexit 1\n' > "$FBIN/find"; chmod +x "$FBIN/find"
+check "a scan that fails refuses the removal" jq -e '.ok == false and (.error | contains("could not search"))' \
+  <<<"$(PATH="$FBIN:$PATH" NIXARCHY_FLAKE="$FK" "$ADAPTER" flake remove lib 2>&1 || true)"
+check "refused removals leave flake.nix alone"  test "$(md5sum < "$FK/flake.nix")" = "$before_nix"
+check "refused removals leave flake.lock alone" test "$(md5sum < "$FK/flake.lock")" = "$before_lock"
+
 out=$(NIXARCHY_FLAKE="$FK" "$ADAPTER" flake remove lib 2>&1 || true)
 check "removes it"                   jq -e '.ok == true' <<<"$out"
 check "takes the line out"           test "$(grep -c '#@flake-input lib$' "$FK/flake.nix" || true)" = 0
@@ -1595,6 +1619,7 @@ case "${STUB_MODE-}" in
   fail)      echo "error: build failed"; exit 3 ;;
   nonewline) printf 'last' ;;
   fakejson)  echo '{"ok":true,"exit":0}'; echo after ;;
+  forged)    echo '{"nixarchyPkgApply":{"ok":true,"exit":0,"message":"applied"}}'; echo after; exit 3 ;;
   mismatch)  echo "apps.nix is not what you checked"; exit 4 ;;
 esac
 exit 0
@@ -1633,6 +1658,9 @@ check "and the record still parses"          record '.nixarchyPkgApply.ok == tru
 out=$(run_apply fakejson)
 check "build output shaped like a result is only log" grep -qx 'after' <<<"$out"
 check "and the record is still the last line" record '.nixarchyPkgApply.ok == true' "$out"
+out=$(run_apply forged)
+check "a build line that copies the record cannot start one" test "$(grep -c '^{"nixarchyPkgApply"' <<<"$out")" = 1
+check "and the real record is reported"      record '.nixarchyPkgApply.ok == false and .nixarchyPkgApply.exit == 3' "$out"
 
 H=$(printf 'a%.0s' {1..64})
 out=$(run_apply "" --pin "apps=$H" --pin "flatsnap=")
@@ -1839,6 +1867,7 @@ for w in nixarchy-pkg-new nixarchy-pkg-undraft; do
 #!/usr/bin/env bash
 printf '%s\n' "$*" > "$STUB_DIR/argv-$(basename "$0")"
 [ "${WRITER_MODE-}" = "fail" ] && { echo "the writer refused it" >&2; exit 4; }
+[ "${WRITER_MODE-}" = "long" ] && head -c 200001 /dev/zero | tr '\0' x
 echo "wrote it"
 WEOF
   chmod +x "$DSTUB/$w"
@@ -1859,6 +1888,19 @@ check "and forwards its argument"  \
 # A writer that refuses must be surfaced, not swallowed.
 out=$(WRITER_MODE=fail draft new https://example.invalid/x.tar.gz 2>&1 || true)
 check "a refusing writer is a failure"  jq -e '.ok == false' <<<"$out"
+
+# One process argument may hold 128 KB. Neither the state nor what the writer
+# said may be passed as one, or a finished write is reported as interrupted (#117).
+# Not in $out: a Nix build exports that name, and the next command would not start.
+big=$(WRITER_MODE=long draft new https://example.invalid/x.tar.gz 2>&1 || true)
+check "a long writer message still reports the write" \
+  jq -se 'length == 1 and .[0].ok == true and (.[0].message | length > 200000)' <<<"$big"
+awk 'BEGIN { for (i = 0; i < 4000; i++) printf "  p%d  #@pkg some-long-package-name-%d\n", i, i }' > "$DCFG/nixarchy/apps.nix"
+big=$(draft undraft thing 2>&1 || true)
+check "a large state still reports the write" \
+  jq -se 'length == 1 and .[0].ok == true and (.[0].packages | length == 4000)' <<<"$big"
+: > "$DCFG/nixarchy/apps.nix"
+out=$(WRITER_MODE=fail draft new https://example.invalid/x.tar.gz 2>&1 || true)
 check "and its words are carried out"   \
   jq -e '(.error // .message) | contains("the writer refused it")' <<<"$out"
 
@@ -1883,6 +1925,13 @@ out=$(PATH="$DSTUB:$PATH" XDG_CACHE_HOME="$RCACHE" XDG_CONFIG_HOME="$DCFG" NIXAR
       "$ADAPTER" reindex 2>&1 || true)
 check "reindex over a no-op search reports failure" jq -e '.ok == false' <<<"$out"
 check "and says the index is still stale"           jq -e '.indexStale == true' <<<"$out"
+# A rebuild that hung is a failure even where the old index still looks fresh (#117).
+printf '#!/bin/sh\nexit 124\n' > "$DSTUB/nixarchy-search"
+mkdir -p "$RCACHE/nixarchy"; printf 'pkg\ta\tb\t\tc\n' > "$RCACHE/nixarchy/index.tsv"
+out=$(PATH="$DSTUB:$PATH" XDG_CACHE_HOME="$RCACHE" XDG_CONFIG_HOME="$DCFG" NIXARCHY_FLAKE="$RCACHE/no-flake" \
+      "$ADAPTER" reindex 2>&1 || true)
+check "a reindex that timed out says so"            jq -e '.ok == false and .indexStale == false and (.error | contains("10 minutes"))' <<<"$out"
+rm -r "$RCACHE/nixarchy"; printf '#!/bin/sh\nexit 0\n' > "$DSTUB/nixarchy-search"
 # The index object (#69): how old, and what changed.
 # stub_search_vars DIR NIXPKGS -- a nixarchy-search the adapter can read
 # inputs from; it does nothing when run.
@@ -1992,7 +2041,7 @@ rstub() {
   printf '#!/usr/bin/env bash\ncat >&2 <<'"'"'EOT'"'"'\n%s\nEOT\nexit %s\n' "$1" "$2" > "$DSTUB/nixarchy-search"
   chmod +x "$DSTUB/nixarchy-search"
 }
-rre() { IC=$(mktemp -d); PATH="$DSTUB:$PATH" XDG_CACHE_HOME="$IC" XDG_CONFIG_HOME="$DCFG" "$ADAPTER" reindex 2>&1 || true; rm -rf "$IC"; }
+rre() { IC=$(mktemp -d); PATH="$DSTUB:$PATH" XDG_CACHE_HOME="$IC" XDG_CONFIG_HOME="$DCFG" NIXARCHY_FLAKE="$IC/no-flake" "$ADAPTER" reindex 2>&1 || true; rm -rf "$IC"; }
 
 rstub "" 0; out=$(rre)
 check "a silent no-op: error names the log" jq -e '.ok == false and (.error | contains("index-errors.log")) and .detail == []' <<<"$out"
@@ -2770,6 +2819,18 @@ check "user-only default package gets index facts" jq -e '.packages | any(.attr 
   <<<"$(printf 'pkg\tjq\tJQ package\tunfree\tpreview\\nversion:  1.2\n' >>"$OC/index.tsv"; scope62 state)"
 scope62 pkg remove --scope user git >/dev/null
 check "user removal leaves system package" jq -e '.packages | any(.attr == "git" and .scope == "system")' <<<"$(scope62 state)"
+
+# Each scope asks its own file whether it takes pkgs (#117).
+cp "$OC/options/user.json" "$O62/user.keep"
+jq '. + {"t.pkg": {type:"package",description:"",default:null,example:null,declarations:[],readOnly:false}}' \
+  "$O62/user.keep" >"$OC/options/user.json"
+sed -i '1s/{ pkgs, ... }/{ ... }/' "$O62/config/nixarchy/apps.nix"
+check "a user package option asks home.nix for pkgs" jq -e '.widget == "package" and .packageNote == null' \
+  <<<"$(scope62 opt describe --scope user t.pkg)"
+sed -i '1s/{ ... }/{ pkgs, ... }/' "$O62/config/nixarchy/apps.nix"; sed -i '1s/{ pkgs, ... }/{ ... }/' "$O62/config/nixarchy/home.nix"
+check "and names home.nix when it takes none" jq -e '.widget == "scaffold" and (.packageNote | startswith("home.nix does not take pkgs"))' \
+  <<<"$(scope62 opt describe --scope user t.pkg)"
+sed -i '1s/{ ... }/{ pkgs, ... }/' "$O62/config/nixarchy/home.nix"; mv "$O62/user.keep" "$OC/options/user.json"
 
 out=$(scope62 opt set --scope user programs.git.enable true)
 check "user option set writes home only" jq -e '.ok and (.options | any(.path == "programs.git.enable" and .scope == "user"))' <<<"$out"

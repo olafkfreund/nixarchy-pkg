@@ -429,4 +429,38 @@ TestCase {
     verify(keys.activeFocus)
   }
 
+
+  // Left and Right belong to the caret while the field has the keyboard (#117).
+  function test_arrows_in_the_field_never_change_tab_data() {
+    return [ { tag: "right at the end", key: Qt.Key_Right, from: 10, to: 10 },
+             { tag: "left at the start", key: Qt.Key_Left, from: 0, to: 0 },
+             { tag: "left inside", key: Qt.Key_Left, from: 5, to: 4 } ]
+  }
+  function test_arrows_in_the_field_never_change_tab(data) {
+    fresh(); pkg.setTab(5); wait(10)
+    search.forceActiveFocus(); search.text = "github:a/b"; search.cursorPosition = data.from
+    keyClick(data.key)
+    compare(pkg.tab, 5); compare(search.text, "github:a/b"); compare(search.cursorPosition, data.to)
+  }
+  function test_arrows_on_the_list_still_change_tab() {
+    fresh(); keyClick(Qt.Key_Right); compare(pkg.tab, 1); keyClick(Qt.Key_Left); compare(pkg.tab, 0)
+  }
+  function test_escape_on_flakes_stops_a_check_and_keeps_the_field() {
+    fresh(); pkg.setTab(5); wait(10)
+    search.forceActiveFocus(); search.text = "github:a/b"
+    pkg.checkRunning = true; pkg._check.running = true
+    keyClick(Qt.Key_Escape)
+    var stopped = !pkg._check.running
+    pkg.checkRunning = false
+    verify(stopped); compare(search.text, "github:a/b"); verify(search.activeFocus)
+  }
+  function test_escape_on_flakes_keeps_the_field() {
+    fresh(); pkg.setTab(5); wait(10)
+    search.forceActiveFocus(); search.text = "github:a/b"
+    pkg.inspected = { ok: true, ref: "github:a/b" }
+    keyClick(Qt.Key_Escape)
+    compare(pkg.inspected, null); compare(search.text, "github:a/b"); verify(search.activeFocus)
+    keyClick(Qt.Key_Escape)
+    compare(search.text, ""); verify(search.activeFocus); verify(menu.opened)
+  }
 }

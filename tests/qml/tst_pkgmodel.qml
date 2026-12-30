@@ -1096,4 +1096,12 @@ TestCase {
     compare(m._writer.running, false)
     compare(m.armedChannel, "")
   }
+
+  function test_apply_is_not_offered_during_a_build() {
+    var m = PkgModel
+    m.applying = true
+    var offered = m.armApply("here"), state = m.armingState, said = m.message
+    m.applying = false; m.message = ""
+    verify(!offered); compare(state, ""); verify(said.indexOf("an apply is running") === 0, said)
+  }
 }
