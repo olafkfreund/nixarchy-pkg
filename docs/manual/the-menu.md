@@ -73,8 +73,9 @@ The left one is the queue: **nothing queued**, or **3 changes queued**, and
 **· never applied** if this machine has not run an apply yet. While the queue
 is being read it says **reading queue…**; if it cannot be read it says
 **queue unknown --** and why. Home Manager issues appear as **Apply
-blocked** or **Queue incomplete**. The footer shows shortcuts for the
-current workflow and offers **View log** when an in-panel build is running
+blocked** or **Queue incomplete**. The footer names the keys that do
+something on the current row, for example **Return Turn on** or **Return Edit
+Space Remove**, and offers **View log** when an in-panel build is running
 or has a result.
 
 Above it, when there is something to say, is whatever the writer last told

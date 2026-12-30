@@ -49,7 +49,8 @@ with a label — an actual widget, when the type admits one.
 | `null or` one of these types, except a list | The widget plus a `null` choice; `CTRL+N` toggles it |
 | anything else | See below |
 
-The form shows the type, documentation, and default. Its footer shows the
+The form shows where the value will be written (**system · apps.nix** or
+**user · home.nix**), then the type, documentation, and default. Its footer shows the
 submit key for the current editor. `ESCAPE` cancels.
 
 String lists keep each nonblank line as one item, including a line such as

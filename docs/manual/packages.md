@@ -69,10 +69,17 @@ marks it insecure. You can still add it, and it will usually refuse to
 build until you permit it by name and version. On a search result, the
 detail pane beside the row says "Marked INSECURE in nixpkgs."
 
-**`curated: <name>`** — the app catalogue already covers this name. Worth
+**`in Apps`** — the app catalogue already covers this name. Worth
 heeding: the app row gets you the NixOS module with its policies and
 defaults, and the bare package gets you a binary. Same software, different
 amount of it.
+
+`unfree` packages are added with one press. `broken`, `insecure` and `in Apps`
+take two: the first says why, and for an app names the entry in Apps, and the
+second adds the package anyway. Use the same key both times. Another key,
+another row or ten seconds cancels, and holding the key down does not count.
+
+A row with `■` is already in your selection.
 
 ### A flag you do not see is not a "no"
 
@@ -81,7 +88,8 @@ so every package reads as free, and a **search** row can show flags that
 are outdated, or missing one such as `insecure`.
 The footer says when the index was built and what
 changed since, for example **index built 14 days ago — r to rebuild —
-nixpkgs and 4 more changed**, and it means it. `r` rebuilds the index; it takes
+nixpkgs and 4 more changed**, and it means it. Package search also says that
+warnings may be missing. `r` rebuilds the index; it takes
 about 45 seconds.
 
 Absence of a flag is absence of evidence, not evidence of absence.
@@ -97,7 +105,7 @@ brings its own entire closure. `nixarchy doctor` measures the cost: btop at
 the same version is 0 shared paths and 51 MB duplicated; vlc is 1.5 GB.
 
 So the key asks twice. The first press tells you which channel it would come
-from and what it will cost; the second does it. An unrelated key, a change of selected row, or five seconds
+from and what it will cost; the second does it. An unrelated key, a change of selected row, or ten seconds
 cancels. Holding the keys down leaves the confirmation waiting for a new press.
 
 It also tells you that `unfree`, `broken` and `insecure` are **not known** for that

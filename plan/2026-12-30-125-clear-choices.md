@@ -149,6 +149,7 @@ Revert the PR. No file format or stored state changes.
 - 1: `tst_pkgmodel.qml, tst_menu.qml` → 104 and 46 pass; before the change 9 and 5 of the new cases failed
 - 2: `tst_card.qml` → 84 pass; the new cases failed before the change
 - 3: `tst_card.qml, tst_menu.qml, tst_optionform.qml` → 84, 55 and 68 pass; the new cases failed before the change
+- 4: `bin/nixarchy-pkg-keys --print` → shows the two-press rule and ten seconds
 
 ## Review triage
 
