@@ -3,6 +3,7 @@ import Quickshell.Io
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
+import "OptionValues.js" as Values
 
 // One system or user option, with a widget chosen from its declared type.
 //
@@ -65,27 +66,7 @@ FocusScope {
   readonly property color dim: Qt.rgba(Commons.Color.menu.text.r, Commons.Color.menu.text.g, Commons.Color.menu.text.b, 0.6)
 
 
-  // nixpkgs documentation is hard-wrapped prose -- real newlines at about
-  // seventy columns, meant for a terminal. PlainText honours them, so the
-  // text would wrap at the author's width rather than this card's. Single
-  // breaks become spaces and blank lines stay as paragraph breaks, which
-  // is what the source meant rather than what it contains.
-  function reflow(s) {
-    return String(s || "")
-      .replace(/\r/g, "")
-      .replace(/\{[a-z]+\}`([^`]*)`/g, "$1")
-      .split("\n")
-      .map(function (line) {
-        var m = /^\s*:::\s*\{\.(\w+)\}\s*$/.exec(line)
-        if (m) return m[1].charAt(0).toUpperCase() + m[1].slice(1) + ":"
-        return /^\s*:::\s*$/.test(line) ? "" : line
-      })
-      .join("\n")
-      .split(/\n[ \t]*\n/)
-      .map(function (p) { return p.replace(/\n[ \t]*/g, " ").trim() })
-      .filter(function (p) { return p.length > 0 })
-      .join("\n\n")
-  }
+  function reflow(s) { return Values.reflow(s) }
 
   Process {
     id: describe
@@ -238,16 +219,16 @@ FocusScope {
     scaffoldField.text = option.example && option.example.length > 0
       ? option.example : (option.default || "")
     if (option.widget === "list") {
-      var defaultItems = parseList(String(option.default || ""), option.item)
+      var defaultItems = Values.parseList(String(option.default || ""), option.item)
       // A list the lines cannot hold stays Nix, or adding to it would lose the rest.
-      var fits = defaultItems === null ? !/^\s*\[/.test(String(option.default || "")) : linesHold(defaultItems)
+      var fits = defaultItems === null ? !/^\s*\[/.test(String(option.default || "")) : Values.linesHold(defaultItems)
       if (current.state !== "set" && !fits) {
         forceScaffold = true
         scaffoldField.text = String(option.default)
       } else scaffoldField.text = defaultItems === null ? "" : (defaultItems.length ? defaultItems.join("\n") : "[ ]")
     }
     if (option.widget === "string" && option.multiline === true)
-      scaffoldField.text = decodeString(String(option.default || "")) || ""
+      scaffoldField.text = Values.decodeString(String(option.default || "")) || ""
     if (option.widget === "package" && /^pkgs\.[A-Za-z_][A-Za-z0-9_'-]*(?:\.[A-Za-z_][A-Za-z0-9_'-]*)*$/.test(String(option.default || ""))) {
       packageField.text = String(option.default).slice(5)
       packageAttr = packageField.text
@@ -274,8 +255,8 @@ FocusScope {
           }
           break
         case "list":
-          var items = parseList(v, option.item)
-          if (items !== null && linesHold(items)) {
+          var items = Values.parseList(v, option.item)
+          if (items !== null && Values.linesHold(items)) {
             scaffoldField.text = items.length ? items.join("\n") : "[ ]"; held = true
           }
           break
@@ -291,7 +272,7 @@ FocusScope {
           break
         case "string":
           if (option.multiline === true) {
-            var decoded = decodeString(v)
+            var decoded = Values.decodeString(v)
             if (decoded !== null) { scaffoldField.text = decoded; held = true }
           } else if (/^"[^"\\$]*"$/.test(v)) { textField.text = v.slice(1, -1); held = true }
           break
@@ -348,46 +329,6 @@ FocusScope {
     })
   }
 
-  function quoteString(s) {
-    return "\"" + s.replace(/\\/g, "\\\\").replace(/"/g, "\\\"")
-      .replace(/\n/g, "\\n").replace(/\t/g, "\\t").replace(/\r/g, "\\r")
-      .replace(/\$\{/g, "\\${") + "\""
-  }
-
-  function decodeString(s) {
-    if (!/^"(?:[^"\\$]|\$(?!\{)|\\(?:["\\nrt]|\$\{))*"$/.test(s)) return null
-    return s.slice(1, -1).replace(/\\(\$\{|["\\nrt])/g, function (_, escape) {
-      return escape === "n" ? "\n" : escape === "r" ? "\r" : escape === "t" ? "\t" : escape
-    })
-  }
-
-  function parseList(value, item) {
-    var outer = /^\[\s*([\s\S]*?)\s*\]$/.exec(value.trim())
-    if (!outer) return null
-    var body = outer[1], out = [], end = 0
-    var token = /"(?:[^"\\$]|\$(?!\{)|\\(?:["\\nrt]|\$\{))*"|-?(?:0|[1-9][0-9]*)/g
-    var match
-    while ((match = token.exec(body)) !== null) {
-      if (body.slice(end, match.index).trim()) return null
-      var word = match[0]
-      if (item === "string") {
-        var decoded = decodeString(word)
-        if (decoded === null || decoded.indexOf("\n") >= 0) return null
-        out.push(decoded)
-      } else if (item === "integer" && /^-?(0|[1-9][0-9]*)$/.test(word)) out.push(word)
-      else return null
-      end = token.lastIndex
-    }
-    return body.slice(end).trim() ? null : out
-  }
-
-  // Whether one item per line gives these items back. A blank line is
-  // dropped, and a lone "[ ]" means the empty list, so neither does (#117).
-  function linesHold(items) {
-    return items.every(function (item) { return item.trim().length > 0 })
-      && !(items.length === 1 && items[0].trim() === "[ ]")
-  }
-
   function listLines() {
     return scaffoldField.text.split("\n").filter(function (line) { return line.trim().length > 0 })
   }
@@ -412,10 +353,10 @@ FocusScope {
         if (!scaffoldField.text.length) return ""
         var lines = listLines()
         return "[ " + lines.map(function (line) {
-          return option.item === "integer" ? line.trim() : quoteString(line)
+          return option.item === "integer" ? line.trim() : Values.quoteString(line)
         }).join(" ") + " ]"
       case "string":
-        if (option.multiline === true) return scaffoldField.text.length ? quoteString(scaffoldField.text) : ""
+        if (option.multiline === true) return scaffoldField.text.length ? Values.quoteString(scaffoldField.text) : ""
         if (textField.text.length === 0) return ""
         // A string or a path needs Nix quotes, and typing them is the sort
         // of homework this form exists to remove. Already-quoted input is
@@ -423,7 +364,7 @@ FocusScope {
         if (textField.text.charAt(0) === "\"") return textField.text
         // Backslash first, or escaping the quote would then escape the
         // backslash this adds. A Nix string escapes both.
-        return quoteString(textField.text)
+        return Values.quoteString(textField.text)
       default:
         return scaffoldField.text.trim()
     }
@@ -476,8 +417,8 @@ FocusScope {
       return
     }
     if (widget === "integer" && /^-?(0|[1-9][0-9]*)$/.test(value) &&
-        ((option.min != null && decimalLess(value, option.min)) ||
-         (option.max != null && decimalLess(option.max, value)))) {
+        ((option.min != null && Values.decimalLess(value, option.min)) ||
+         (option.max != null && Values.decimalLess(option.max, value)))) {
       root.error = path + " takes " + option.min + " to " + option.max + "; " + value + " is outside that. Nothing was changed."
       return
     }
@@ -489,8 +430,8 @@ FocusScope {
           root.error = "enter a complete integer before writing. Nothing was changed."
           return
         }
-        if ((option.min != null && decimalLess(n, option.min)) ||
-            (option.max != null && decimalLess(option.max, n))) {
+        if ((option.min != null && Values.decimalLess(n, option.min)) ||
+            (option.max != null && Values.decimalLess(option.max, n))) {
           root.error = path + " takes " + option.min + " to " + option.max + "; " + n + " is outside that. Nothing was changed."
           return
         }
@@ -502,7 +443,7 @@ FocusScope {
       for (var j = 0; j < values.length; j++) {
         var s = values[j]
         if (widget === "string" && option.multiline !== true && s.charAt(0) === "\"") {
-          s = decodeString(s)
+          s = Values.decodeString(s)
           if (s === null) continue
         }
         if ((option.constraint === "nonEmpty" && s === "") ||
@@ -526,38 +467,6 @@ FocusScope {
     root.writingScope = root.scope
     root.model.writeOption([root.model.script, "opt", verb, "--scope", root.scope, root.path, value],
                            root.path, root.scope)
-  }
-
-  function decimalLess(a, b) {
-    a = String(a); b = String(b)
-    if (a === "-0") a = "0"
-    if (b === "-0") b = "0"
-    if (a.charAt(0) === "-" && b.charAt(0) !== "-") return true
-    if (a.charAt(0) !== "-" && b.charAt(0) === "-") return false
-    if (a.charAt(0) === "-") {
-      a = a.slice(1); b = b.slice(1)
-      return a.length !== b.length ? a.length > b.length : a > b
-    }
-    return a.length !== b.length ? a.length < b.length : a < b
-  }
-
-  function stepDecimal(value, direction) {
-    if (!/^-?(0|[1-9][0-9]*)$/.test(value)) return value
-    var negative = value.charAt(0) === "-"
-    var digits = negative ? value.slice(1) : value
-    var add = negative ? direction < 0 : direction > 0
-    if (digits === "0" && !add) return direction < 0 ? "-1" : "1"
-    var carry = 1, out = ""
-    for (var i = digits.length - 1; i >= 0; i--) {
-      var n = digits.charCodeAt(i) - 48 + (add ? carry : -carry)
-      if (n === 10) { n = 0; carry = 1 }
-      else if (n === -1) { n = 9; carry = 1 }
-      else carry = 0
-      out = String.fromCharCode(48 + n) + out
-    }
-    if (add && carry) out = "1" + out
-    out = out.replace(/^0+(?=\d)/, "")
-    return (negative && out !== "0" ? "-" : "") + out
   }
 
   function armRemove() {
@@ -831,9 +740,9 @@ FocusScope {
         Keys.onPressed: function (event) {
           root.disarmRemove()
           if (event.key === Qt.Key_Up || event.key === Qt.Key_Down) {
-            var next = root.stepDecimal(text, event.key === Qt.Key_Up ? 1 : -1)
-            if ((root.option.min == null || !root.decimalLess(next, root.option.min)) &&
-                (root.option.max == null || !root.decimalLess(root.option.max, next))) text = next
+            var next = Values.stepDecimal(text, event.key === Qt.Key_Up ? 1 : -1)
+            if ((root.option.min == null || !Values.decimalLess(next, root.option.min)) &&
+                (root.option.max == null || !Values.decimalLess(root.option.max, next))) text = next
             event.accepted = true
           } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
             root.commit(); event.accepted = true

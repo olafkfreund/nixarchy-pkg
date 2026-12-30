@@ -48,7 +48,7 @@
                 cp ${./manifest.json} "$out/manifest.json"
                 cp ${./qmldir} "$out/qmldir"
                 for f in ${./Menu.qml} ${./Panel.qml} ${./Card.qml} \
-                         ${./PkgModel.qml} ${./OptionForm.qml}; do
+                         ${./PkgModel.qml} ${./OptionForm.qml} ${./OptionValues.js}; do
                   cp "$f" "$out/$(basename "$f" | sed 's/^[a-z0-9]*-//')"
                 done
                 # The bar mark. Without it the widget draws nothing, and the
@@ -169,6 +169,11 @@
                 qmltestrunner -input tst_pkgmodel.qml \
                   -import "$PWD/imports" \
                   -import "${pkgs.qt6.qtdeclarative}/lib/qt-6/qml"
+                cp ${./OptionValues.js} OptionValues.js
+                cp ${./tests/qml/tst_js.qml} tst_js.qml
+                qmltestrunner -input tst_js.qml \
+                  -import "$PWD/imports" \
+                  -import "${pkgs.qt6.qtdeclarative}/lib/qt-6/qml"
                 cp ${./OptionForm.qml} OptionForm.qml
                 cp ${./tests/qml/tst_optionform.qml} tst_optionform.qml
                 qmltestrunner -input tst_optionform.qml \
@@ -247,10 +252,9 @@
             pkgs.runCommand "nixarchy-pkg-qml-lint" { nativeBuildInputs = [ pkgs.qt6.qtdeclarative ]; }
               ''
                 # One directory with the qmldir, or the PkgModel singleton does
-                # not resolve.
-                cp ${./qmldir} qmldir
-                cp ${./Menu.qml} Menu.qml; cp ${./Panel.qml} Panel.qml; cp ${./Card.qml} Card.qml
-                cp ${./PkgModel.qml} PkgModel.qml; cp ${./OptionForm.qml} OptionForm.qml
+                # not resolve. From the built plugin, so an imported file that
+                # is not shipped fails here.
+                cp ${self.packages.${system}.default}/{qmldir,*.qml,*.js} .
                 for f in *.qml; do
                   qmllint --unqualified disable --missing-property disable \
                     --import error --unresolved-type error --unused-imports error \
@@ -270,7 +274,7 @@
           no-text-multiplier = pkgs.runCommand "nixarchy-pkg-text-scale" { } ''
             # Every file: no second scale, under any name.
             for f in ${./Menu.qml} ${./Panel.qml} ${./Card.qml} \
-                     ${./PkgModel.qml} ${./OptionForm.qml}; do
+                     ${./PkgModel.qml} ${./OptionForm.qml} ${./OptionValues.js}; do
               if grep -nE 'textScale|uiScale|\bpx\(' "$f"; then
                 echo "a text multiplier above; size from a Style.font.* token" >&2
                 exit 1
@@ -295,7 +299,7 @@
           # is the one visual bug a user cannot fix from their own config.
           no-hardcoded-colours = pkgs.runCommand "nixarchy-pkg-colours" { } ''
             for f in ${./Menu.qml} ${./Panel.qml} ${./Card.qml} \
-                     ${./PkgModel.qml} ${./OptionForm.qml}; do
+                     ${./PkgModel.qml} ${./OptionForm.qml} ${./OptionValues.js}; do
               if grep -nE '"#[0-9a-fA-F]{3,8}"' "$f"; then
                 echo "hardcoded colour above; use a Color.* token" >&2
                 exit 1
