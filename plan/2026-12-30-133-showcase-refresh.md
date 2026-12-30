@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 issue: 133
 tiers:
   1: "standard — the recorder is rewritten to drive a virtual machine, checked by a dry run and shellcheck"
