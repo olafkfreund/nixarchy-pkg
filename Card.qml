@@ -798,7 +798,7 @@ Item {
         elide: Text.ElideRight
         visible: root.model && root.model.indexStale
         text: root.model && typeof root.model.indexLine === "function"
-              ? root.model.indexLine(Date.now()) : "index stale \u2014 r to rebuild"
+              ? root.model.indexLine(Date.now(), root.typing) : "index stale \u2014 r to rebuild"
         textFormat: Text.PlainText
         font.family: root.fontFamily
         font.pixelSize: Style.font.title

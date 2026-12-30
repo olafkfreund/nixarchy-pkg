@@ -80,7 +80,7 @@ TestCase {
     property string optionsStatus: ""
     property bool optionsError: false
     property var userScope: ({ available: false, reason: "Home Manager part is missing" })
-    function indexLine(now) { return "index built 14 days ago \u2014 r to rebuild \u2014 nixpkgs and 4 more changed" }
+    function indexLine(now, typing) { return "index built 14 days ago \u2014 " + (typing ? "\u2193 then " : "") + "r to rebuild \u2014 nixpkgs and 4 more changed" }
     property bool neverApplied: false
     property var state: ({})
     property var inspected: null
@@ -1064,6 +1064,7 @@ TestCase {
     compare(h.text, "? keys   a apply   esc close")
     card.typing = true
     compare(h.text, "\u2193 list   tab next   esc close")
+    verify(byName(card, "indexAge").text.includes("\u2193 then r to rebuild"))
     fakeModel.query = "g"
     compare(h.text, "\u2193 list   tab next   esc clear")
     fakeModel.naming = true

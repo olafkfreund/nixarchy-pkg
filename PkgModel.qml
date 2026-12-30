@@ -1352,15 +1352,17 @@ Singleton {
 
   // The footer's index line. `now` in ms (Date.now()), passed in so a test
   // can fix it.
-  function indexLine(now) {
+  function indexLine(now, typing) {
+    // While a search field has the keyboard, r is a letter.
+    var r = (typing ? "\u2193 then " : "") + "r to "
     var ix = index
-    if (!ix) return "index stale \u2014 r to rebuild"
-    if (ix.status === "missing") return "no search index \u2014 r to build it"
+    if (!ix) return "index stale \u2014 " + r + "rebuild"
+    if (ix.status === "missing") return "no search index \u2014 " + r + "build it"
     var parts = [typeof ix.builtAt === "number"
                  ? "index built " + _ago(now / 1000 - ix.builtAt)
                  : "index stale"]
     // The key first: the footer elides from the end, and the key is what to do.
-    parts.push("r to rebuild")
+    parts.push(r + "rebuild")
     if (ix.changed && ix.changed.length > 0) parts.push(_names(ix.changed) + " changed")
     return parts.join(" \u2014 ")
   }

@@ -204,6 +204,7 @@ TestCase {
     compare(m.indexLine(now), "index stale \u2014 r to rebuild")
     m.index = { status: "missing", builtAt: null, changed: null }
     compare(m.indexLine(now), "no search index \u2014 r to build it")
+    compare(m.indexLine(now, true), "no search index \u2014 \u2193 then r to build it", "in the field r is a letter")
     m.index = { status: "stale", builtAt: now / 1000 - 14 * 86400,
                 changed: ["nixpkgs"] }
     compare(m.indexLine(now), "index built 14 days ago \u2014 r to rebuild \u2014 nixpkgs changed")
