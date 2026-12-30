@@ -25,8 +25,8 @@ Search runs while you type, so a second per answer is felt on every pause.
 ## Proposed outcome
 
 - **O1.** A search on a 137,000-row index takes at most half the time it takes today, on the same machine.
-- **O2.** The same search gives the same rows. Only rows that tie on match and name length may change order.
-- **O3.** One command looks up the options cache once, so `state` and search both lose that repeated work.
+- **O2.** A search finds the same matches, best match and shortest name first, as today. Rows that tie on both may change order, and so which of them make the limit.
+- **O3.** `search` and `state` each look up the options cache once.
 
 ## Design
 
@@ -39,9 +39,12 @@ Measured on this machine under load, with an isolated config, a synthetic index 
 | `state` | 0.35 s | 0.35 s | 0.27 s |
 
 - **Step 1:** run only the search's `awk` and `sort` with `LC_ALL=C`. They then compare bytes instead of using the user's language rules.
-- **Step 2:** `options_resolve` returns at once when it already ran in this process. No command changes the options cache and then reads it again in the same process: `reindex` refreshes through a separate process.
+- **Step 2:** `options_resolve` returns at once when it already ran in this process. `reindex` refreshes the cache through a separate process, so no command reads it, changes it and reads it again.
+- **If a refresh runs at the same moment**, the answer describes the cache found at the first lookup. That is what the comment above `options_resolve` already asks for: one answer never mixes two. A second refresh can still delete that cache during a read, as it can today; this plan does not change that.
 
-What changes for the user: only the letters A to Z ignore case in a search. An accented letter matches only as typed. Nixpkgs names are ASCII, so this affects descriptions only.
+What changes for the user:
+- Ties are ordered by byte value, so capitals come before small letters. With more tied rows than the limit, a few different ones can show.
+- Only the letters A to Z ignore case. An accented letter matches only as typed, and counts as two when names are ordered by length. Package names are ASCII; an option name from your own flake might not be.
 
 Rejected:
 - **Sorting without the final tie-break** (in the roadmap as "sort rank and row number"): no measurable gain, and it changed which rows made the first 50.
@@ -51,9 +54,9 @@ Rejected:
 
 | Outcome | Proven by | When |
 |---|---|---|
-| O1 Search takes half the time | ten alternating runs of the old and new adapter on the 137,000-row index, middle values compared | pre-merge |
-| O2 Same rows | old and new row lists compared for `firefox`, `name1`, `lib python`, `git` and `a`, and a test for an accented word typed exactly | pre-merge |
-| O3 One lookup | tests/adapter.sh, a count of lookups for `search` and `state` | pre-merge |
+| O1 Search takes half the time | after both steps, ten alternating runs of the adapter at the approval commit and the new one, middle values compared; the evidence gives the index recipe, locale and queries | pre-merge |
+| O2 Same matches | without a limit, the old and new sets of rows are equal and their match and length order is equal, for `firefox`, `name1`, `lib python`, `git` and `a`; tests for the tie order at the limit and for an accented word, as typed and in the other case | pre-merge |
+| O3 One lookup | tests/adapter.sh counts the cache lookups of `search` and `state`: 3 to 1 with user scope available, 2 to 1 without a cache | pre-merge |
 
 ## Steps
 
@@ -61,11 +64,11 @@ Write each test first and see it fail.
 
 1. `bin/nixarchy-pkg:691,711` `cmd_search`: set `LC_ALL=C` on the `awk` and the `sort` → verify by `bash tests/adapter.sh` (search section) with recording stand-ins for both tools, then the O1 and O2 comparisons
    Deps: none
-   Traps: set it on those two commands only; `jq` and the messages keep the user's locale. The stand-ins must call the real tools, and record only the search's own calls.
+   Traps: set it on those two commands only; `jq` and the messages keep the user's locale. The stand-ins must call the real tools, and record only the search's own calls. Unset `LC_ALL` first, or a machine that already uses `C` passes without the fix.
    Skills: none
 2. `bin/nixarchy-pkg:2394` `options_resolve`: return at once when this process already resolved it → verify by `bash tests/adapter.sh` (options section), counting lookups
    Deps: none
-   Traps: a `$(...)` call cannot pass its result back, so only a lookup in the main process is remembered. Set the flag before the early returns, or a missing cache is looked up again each time. Do not trust a flag inherited from the environment.
+   Traps: a `$(...)` call cannot pass its result back, so only a lookup in the main process is remembered. Set the flag before the early returns, or a missing cache is looked up again each time. Do not trust a flag inherited from the environment: set it empty at the top, and test that. Count the `readlink` of the options link, with the Home Manager fixture from the user scope section; with user scope unavailable, today's code already looks up less often. `opt describe`, `opt set` and `opt replace` still look up more than once; that is outside this plan.
    Skills: none
 
 ## Tests
@@ -87,4 +90,9 @@ None yet.
 
 ## Review triage
 
-None yet.
+- codex-plan r1: 5 findings
+- codex-plan r1 F1 [blocker] byte order changes which tied rows survive the limit => fixed (plan/2026-12-30-123-faster-search.md)
+- codex-plan r1 F2 byte length changes the order of accented names, and the accent test passes today => fixed (plan/2026-12-30-123-faster-search.md)
+- codex-plan r1 F3 "one command" promises more than the change delivers => fixed (plan/2026-12-30-123-faster-search.md)
+- codex-plan r1 F4 the lookup count can pass on today's code => fixed (plan/2026-12-30-123-faster-search.md)
+- codex-plan r1 F5 a refresh during a command is not covered => fixed (plan/2026-12-30-123-faster-search.md)
