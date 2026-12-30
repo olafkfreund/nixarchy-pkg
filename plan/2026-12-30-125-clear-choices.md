@@ -43,7 +43,7 @@ The panel knows when a pick is probably wrong, but says so in a dim tag and then
 
 ## Proposed outcome
 
-- **O1.** In the panel, adding a search result marked broken, insecure or already an app takes two presses. The first says why in one sentence and names the better choice when there is one.
+- **O1.** In the panel, adding a search result marked broken or insecure takes two presses, and the first says why. For a package that is already an app, the first press says so and the second opens that app in Apps.
 - **O2.** A package you already selected shows `■` in search.
 - **O3.** The footer names the keys that work on the current row, on every tab, and only those.
 - **O4.** The option form says which scope and file it writes.
@@ -57,11 +57,13 @@ The panel knows when a pick is probably wrong, but says so in a dim tag and then
 
 | Row | Message |
 |---|---|
-| already an app | "Google Chrome is in Apps, with its module and defaults. RETURN again adds only the bare package." |
+| already an app | "Chrome is in Apps, with its module and defaults. RETURN again shows it there." |
 | broken | "NAME is marked broken in nixpkgs, so the build will probably fail. RETURN again adds it anyway." |
 | insecure | "NAME has known security problems, and Nix refuses it by default. RETURN again adds it anyway." |
 
-A row with several reasons gives all of them in one message. For the user scope the message names CTRL+RETURN. `unfree` stays one press: it is common, and the nixarchy writer already handles it. The guard covers Return, Space, Ctrl+Return and a click. Shift+Return keeps its own two presses, because the marks are not known for the other channel. The three confirmations never count for each other: a press on another route starts again. If a write is still running, the second press says so and stays armed. The terminal command `nixarchy-pkg pkg add` stays one step, and the manual will say so. The app's name comes from the loaded Apps list; if it is not there, the message uses the id.
+nixarchy's writer always refuses the bare package of an app, in every scope and channel, so the second press opens Apps filtered to that app and writes nothing. That holds for Return, Space, a click, Ctrl+Return and Shift+Return, and no other reason is shown.
+
+A row that is both broken and insecure gives both reasons in one message. For the user scope the message names CTRL+RETURN. `unfree` stays one press: it is common, and the nixarchy writer already handles it. The guard covers Return, Space, Ctrl+Return and a click. Shift+Return keeps its own two presses, because the marks are not known for the other channel. The three confirmations never count for each other: a press on another route starts again. If a write is still running, the second press says so and stays armed. The terminal command `nixarchy-pkg pkg add` stays one step, and the manual will say so. The app's name comes from the loaded Apps list; if it is not there, the message uses the id.
 
 **Row marks.** `■` when the attribute is in the selection in any scope. The `user` tag stays the way to tell scopes apart on the Selection tab.
 
@@ -75,6 +77,7 @@ A row with several reasons gives all of them in one message. For the user scope 
 | Settings row in Apps or Services | none; the row already says where to edit |
 | Selection | Return Remove |
 | Package search | today's text, plus "Shift+Return From stable (separate download)", naming the other channel, only when it is known |
+| Package search, already an app | Return Show in Apps |
 | Option search | Return Edit |
 | Option in the selection | Return Edit, Space* Remove |
 | Any user row while the user scope is unavailable | none; the reason is already shown |
@@ -96,7 +99,7 @@ Rejected: a dialog for the second press. It would need its own focus handling, a
 
 | Outcome | Proven by | When |
 |---|---|---|
-| O1 Two presses | tst_pkgmodel.qml: for each mark, one press writes nothing and the message has the reason, the app name or id, and the right key; the second press sends the exact command. Another package, scope or route, a timeout and new results start again. `unfree` alone takes one press. A busy writer gives a message. tst_menu.qml: real Return, Space, Ctrl+Return, a click, and a held key | pre-merge |
+| O1 Two presses | tst_pkgmodel.qml: for each mark, one press writes nothing and the message has the reason, the app name or id, and the right key; the second press sends the exact command, or for an app opens it in Apps and sends nothing. Another package, scope or route, a timeout and new results start again. `unfree` alone takes one press. A busy writer gives a message. tst_menu.qml: real Return, Space, Ctrl+Return, a click, and a held key | pre-merge |
 | O2 Selected mark | tst_card.qml, selected in system, in user, and not selected | pre-merge |
 | O3 Real keys | tst_card.qml: every table row above, with the field and with the list having the keyboard, checked as the whole text so an extra key fails. tst_menu.qml: pressing each named key sends the command the hint promises | pre-merge |
 | O4 Form scope | tst_optionform.qml, the visible text on an unset option, in both scopes | pre-merge |
