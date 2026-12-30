@@ -323,6 +323,43 @@ TestCase {
     keyClick(Qt.Key_Return, Qt.ControlModifier)
     compare(pkg._writer.command.slice(1), ["pkg", "add", "--scope", "user", "git"])
   }
+  function riskyRows() {
+    fresh()
+    pkg.setTab(2)
+    pkg.query = "x"; pkg.userScope = {available:true, reason:""}
+    pkg.results = [{kind:"pkg", name:"p", scope:"system", flags:["broken"]}, {kind:"pkg", name:"q", scope:"system", flags:["broken"]}]
+    keys.forceActiveFocus()
+    wait(30)
+  }
+  function test_risky_package_needs_a_second_press_data() {
+    return [{ tag: "return", key: Qt.Key_Return, mod: Qt.NoModifier, scope: "system" },
+            { tag: "space", key: Qt.Key_Space, mod: Qt.NoModifier, scope: "system" },
+            { tag: "ctrl", key: Qt.Key_Return, mod: Qt.ControlModifier, scope: "user" }]
+  }
+  function test_risky_package_needs_a_second_press(data) {
+    riskyRows()
+    keyClick(data.key, data.mod)
+    verify(!pkg._writer.running); compare(pkg.armedAdd, data.scope + ":p")
+    keyClick(data.key, data.mod)
+    compare(pkg._writer.command.slice(1), ["pkg", "add", "--scope", data.scope, "p"])
+  }
+  function test_risky_package_other_keys_cancel() {
+    riskyRows()
+    keyClick(Qt.Key_Return)
+    compare(pkg.armedAdd, "system:p")
+    keyClick(Qt.Key_Question)
+    compare(pkg.armedAdd, ""); compare(pkg.message, "")
+  }
+  function test_risky_package_click_explains_first() {
+    riskyRows()
+    var row = walk(keys, function (o) { return o.modelData !== undefined && o.modelData.name === "q" && o.current !== undefined })[0]
+    verify(row)
+    mouseClick(row)
+    verify(!pkg._writer.running); compare(pkg.armedAdd, "system:q")
+    wait(500)
+    mouseClick(row)
+    compare(pkg._writer.command.slice(1), ["pkg", "add", "--scope", "system", "q"])
+  }
   function test_x_ctrl_return_acts_as_return_elsewhere() {
     fresh()
     keyClick(Qt.Key_Return, Qt.ControlModifier)

@@ -141,11 +141,12 @@ Revert the PR. No file format or stored state changes.
 
 ## Deviations
 
-None yet.
+- Step 1: QtTest cannot send a repeated key, so the held-key rule is a small function in `PkgModel.qml`, tested in `tst_pkgmodel.qml` instead of `tst_menu.qml`.
+- Step 1: the second press also stops counting when another message replaces the reason.
 
 ## Evidence
 
-None yet.
+- 1: `tst_pkgmodel.qml, tst_menu.qml` → 104 and 46 pass; before the change 9 and 5 of the new cases failed
 
 ## Review triage
 

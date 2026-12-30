@@ -256,6 +256,10 @@ Item {
             && (event.modifiers === Qt.ShiftModifier || event.modifiers === (Qt.ShiftModifier | Qt.KeypadModifier))
           if (pkg.armedChannel !== "" && !modifier && !channelKey)
             pkg.disarmChannel()
+          if (pkg.ignoresHeldKey(event.key, event.isAutoRepeat)) { event.accepted = true; return }
+          if (pkg.armedAdd !== "" && !modifier && event.key !== Qt.Key_Return
+              && event.key !== Qt.Key_Enter && event.key !== Qt.Key_Space)
+            pkg.disarmChannel()
           if ((pkg.armedApply !== "" || pkg.armingState === "reading")
               && event.key !== Qt.Key_A && !modifier)
             pkg.disarm()

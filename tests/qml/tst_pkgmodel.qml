@@ -1078,12 +1078,112 @@ TestCase {
     m.addFromOtherChannel()
     compare(m.armedChannel, "git")
     tryCompare(m, "armedChannel", "")
-    m._channelArmTimer.interval = 5000
+    m._channelArmTimer.interval = 10000
     m.addFromOtherChannel()
     m.runSearch()
     m._searcher.deliver(searchReply("git", "gitui"))
     compare(m.armedChannel, "")
     verify(!m._writer.running)
+  }
+
+  function searchPackages(rows) {
+    m.setTab(2)
+    m.state = { channel: "stable", apps: [{ id: "chrome", label: "Google Chrome" }] }
+    m.setQuery("x")
+    m.results = rows
+    m.userScope = { available: true, reason: "" }
+  }
+  function flagged(name, flags) { return { kind: "pkg", name: name, scope: "system", flags: flags } }
+  function sent() { return m._writer.running ? m._writer.command.slice(1).join(" ") : "" }
+
+  function test_risky_package_takes_two_presses_data() {
+    return [
+      { tag: "app", flags: ["curated:chrome"], says: ["Google Chrome is in Apps, with its module and defaults.", "only the bare package"] },
+      { tag: "app not loaded", flags: ["curated:gone"], says: ["gone is in Apps"] },
+      { tag: "broken", flags: ["broken"], says: ["p is marked broken in nixpkgs", "adds it anyway"] },
+      { tag: "insecure", flags: ["insecure"], says: ["p has known security problems", "adds it anyway"] },
+      { tag: "all", flags: ["unfree", "broken", "insecure", "curated:chrome"], says: ["Google Chrome is in Apps", "marked broken", "security problems"] }
+    ]
+  }
+  function test_risky_package_takes_two_presses(data) {
+    searchPackages([flagged("p", data.flags)])
+    m.activate()
+    compare(sent(), "")
+    data.says.concat("RETURN again").forEach(t => verify(m.message.includes(t), m.message))
+    verify(!m.message.includes("CTRL"))
+    m.activate()
+    compare(sent(), "pkg add --scope system p")
+    compare(m.armedAdd, "")
+  }
+  function test_risky_package_takes_two_presses_for_the_user_too() {
+    searchPackages([flagged("p", ["broken"])])
+    m.addInUserScope()
+    compare(sent(), "")
+    verify(m.message.includes("CTRL+RETURN again"), m.message)
+    m.addInUserScope()
+    compare(sent(), "pkg add --scope user p")
+  }
+  function test_ordinary_package_takes_one_press_data() {
+    return [{ tag: "none", flags: [] }, { tag: "unfree", flags: ["unfree"] }, { tag: "missing", flags: undefined }]
+  }
+  function test_ordinary_package_takes_one_press(data) {
+    searchPackages([flagged("p", data.flags)])
+    m.activate()
+    compare(sent(), "pkg add --scope system p")
+  }
+  function test_a_confirmation_counts_for_one_package_and_one_key() {
+    searchPackages([flagged("p", ["broken"]), flagged("q", ["broken"])])
+    m.activate(); m.addInUserScope()
+    compare(sent(), ""); compare(m.armedAdd, "user:p")
+    m.activate()
+    compare(sent(), ""); compare(m.armedAdd, "system:p")
+    m.addFromOtherChannel()
+    compare(sent(), ""); compare(m.armedAdd, ""); compare(m.armedChannel, "p")
+    m.activate()
+    compare(sent(), ""); compare(m.armedAdd, "system:p"); compare(m.armedChannel, "")
+    m.moveCursor(1); m.activate()
+    compare(sent(), ""); compare(m.armedAdd, "system:q")
+    m.state = { apps: [] }          // no known channel, so nothing to arm there
+    m.addFromOtherChannel()
+    compare(m.armedAdd, "")
+    m.activate()
+    compare(sent(), "")
+  }
+  function test_a_confirmation_ends() {
+    searchPackages([flagged("p", ["broken"])])
+    compare(m._channelArmTimer.interval, 10000)
+    m._channelArmTimer.interval = 10
+    m.activate()
+    tryCompare(m, "armedAdd", ""); compare(m.message, "")
+    m._channelArmTimer.interval = 10000
+    m.activate(); m.runSearch()
+    m._searcher.deliver(JSON.stringify({ ok: true, query: "x", rows: [flagged("p", ["insecure"])] }))
+    compare(m.armedAdd, "", "new results")
+    m.activate(); m.message = "something else"
+    m.activate()
+    compare(sent(), "", "the reason was no longer on screen")
+    m.setQuery("xy")
+    compare(m.armedAdd, "")
+  }
+  function test_a_held_key_is_not_a_confirmation() {
+    searchPackages([flagged("p", ["broken"])])
+    verify(!m.ignoresHeldKey(Qt.Key_Return, true))
+    m.activate()
+    ;[Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space].forEach(k => verify(m.ignoresHeldKey(k, true)))
+    verify(!m.ignoresHeldKey(Qt.Key_Return, false)); verify(!m.ignoresHeldKey(Qt.Key_Down, true))
+  }
+  function test_a_confirmation_waits_for_a_running_change() {
+    searchPackages([flagged("p", ["broken"])])
+    m.activate()
+    m.busy = true
+    m.activate()
+    compare(sent(), ""); verify(m.message.includes("still running"), m.message)
+    m.busy = false; m.applying = true
+    m.activate()
+    compare(sent(), ""); verify(m.message.includes("apply is running"), m.message)
+    m.applying = false
+    m.activate()
+    compare(sent(), "pkg add --scope system p")
   }
 
   function test_addFromOtherChannel_refuses_when_channel_unknown() {

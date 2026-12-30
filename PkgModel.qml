@@ -129,7 +129,11 @@ Singleton {
   property bool _reindexAnswered: false
   property string message: ""
   property bool messageUrgent: false
-  onMessageChanged: messageUrgent = false
+  onMessageChanged: {
+    messageUrgent = false
+    // A second press counts only while its reason is still on screen.
+    if (armedAdd !== "" && message !== _armedAddText) { armedAdd = ""; _channelArmTimer.stop() }
+  }
 
   function reportError(text) {
     message = text
@@ -143,8 +147,12 @@ Singleton {
   // disarm() is called from everything that moves the list, and the
   // comparison is the belt to its braces.
   property string armedChannel: ""
+  // "<scope>:<name>" of a package that is broken, insecure or already an app,
+  // after its first press. At most one of the two is ever armed.
+  property string armedAdd: ""
+  property string _armedAddText: ""
   property Timer _channelArmTimer: Timer {
-    interval: 5000
+    interval: 10000   // there is a sentence to read
     onTriggered: root.disarmChannel()
   }
   onCursorChanged: disarmChannel()
@@ -388,8 +396,9 @@ Singleton {
   property string armedFlake: ""
 
   function disarmChannel() {
-    if (armedChannel === "") return
+    if (armedChannel === "" && armedAdd === "") return
     armedChannel = ""
+    armedAdd = ""
     _channelArmTimer.stop()
     message = ""
   }
@@ -664,6 +673,7 @@ Singleton {
     if (data.rows !== undefined) {
       if (root.armedChannel !== "" && (!data.rows[0] || data.rows[0].name !== root.armedChannel))
         root.disarmChannel()
+      if (root.armedAdd !== "") root.disarmChannel()
       root.results = data.rows
       root._absorbOptions(data.options)
       root.cursor = 0
@@ -945,18 +955,16 @@ Singleton {
   // ---- the actions a key can reach ------------------------------------
 
   function activate() {
-    disarm()
     var row = rowAt(cursor)
+    // Before disarm(), which would forget the first press.
+    if (tab === 2 && searching && row) { addPackage(row, "system"); return }
+    disarm()
     if (!row) return
     if (row.scope === "user" && !userScope.available) {
       reportError(userScope.reason)
       return
     }
-    if (indexTab && searching) {
-      // A search row is not yet in the selection, so RETURN adds it.
-      if (tab === 2) write(["pkg", "add", "--scope", "system", row.name])
-      return
-    }
+    if (indexTab && searching) return
     // A `.settings` row is not an app and has no enable to flip: it is the
     // attrset that configures one, and nixarchy-app-enable rightly refuses
     // it ("'firefox.settings' is not an app id"). Sending it anyway put
@@ -995,7 +1003,53 @@ Singleton {
     var row = rowAt(cursor)
     if (!row) return
     if (!userScope.available) { reportError(userScope.reason); return }
-    write(["pkg", "add", "--scope", "user", row.name])
+    addPackage(row, "user")
+  }
+
+  // Why this package is probably not the one to add, or "".
+  function addWarning(row, press) {
+    const flags = row.flags || [], why = []
+    const curated = flags.find(f => f.indexOf("curated:") === 0)
+    if (curated !== undefined) {
+      const id = curated.slice(8), app = (state.apps || []).find(a => a.id === id)
+      why.push((app && app.label || id) + " is in Apps, with its module and defaults.")
+    }
+    if (flags.indexOf("broken") >= 0)
+      why.push(row.name + " is marked broken in nixpkgs, so the build will probably fail.")
+    if (flags.indexOf("insecure") >= 0)
+      why.push(row.name + " has known security problems, and Nix refuses it by default.")
+    if (why.length === 0) return ""
+    why.push(press + (curated !== undefined ? " again adds only the bare package." : " again adds it anyway."))
+    return why.join(" ")
+  }
+
+  // A pick with a warning takes two presses of the same key: the first says
+  // why, the second adds it.
+  function addPackage(row, scope) {
+    const key = scope + ":" + row.name, why = addWarning(row, scope === "user" ? "CTRL+RETURN" : "RETURN")
+    if (why === "" || armedAdd !== key) disarm()
+    if (why === "") { write(["pkg", "add", "--scope", scope, row.name]); return }
+    if (armedAdd !== key) {
+      _armedAddText = why
+      armedAdd = key
+      message = _armedAddText
+      _channelArmTimer.restart()
+      return
+    }
+    if (busy || applying) {
+      _armedAddText = applying ? "an apply is running \u2014 wait for it to finish"
+                               : "another change is still running \u2014 press the key again in a moment"
+      message = _armedAddText
+      return
+    }
+    disarm()
+    write(["pkg", "add", "--scope", scope, row.name])
+  }
+
+  // Holding RETURN down must not read as the second press.
+  function ignoresHeldKey(key, held) {
+    return held && armedAdd !== ""
+      && (key === Qt.Key_Return || key === Qt.Key_Enter || key === Qt.Key_Space)
   }
 
   // SHIFT+RETURN on a search row: the same add, from the other channel.
@@ -1015,6 +1069,7 @@ Singleton {
     if (!indexTab || !searching || tab !== 2) return
     var row = rowAt(cursor)
     if (!row) return
+    if (armedAdd !== "") disarm()
 
     var mine = state.channel || "custom"
     var other = mine === "unstable" ? "stable"
