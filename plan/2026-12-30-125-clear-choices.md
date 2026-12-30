@@ -22,7 +22,9 @@ files:
   - docs/manual/the-menu.md
   - docs/manual/options.md
   - docs/index.md
+  - docs/manual/from-a-terminal.md
   - docs/img/*
+  - assets/showcase/*
   - tests/qml/tst_pkgmodel.qml
   - tests/qml/tst_card.qml
   - tests/qml/tst_menu.qml
@@ -41,7 +43,7 @@ The panel knows when a pick is probably wrong, but says so in a dim tag and then
 
 ## Proposed outcome
 
-- **O1.** Adding a package that is broken, insecure or already an app takes two presses. The first says why in one sentence and names the better choice when there is one.
+- **O1.** In the panel, adding a search result marked broken, insecure or already an app takes two presses. The first says why in one sentence and names the better choice when there is one.
 - **O2.** A package you already selected shows `■` in search.
 - **O3.** The footer names the keys that work on the current row, on every tab, and only those.
 - **O4.** The option form says which scope and file it writes.
@@ -59,23 +61,30 @@ The panel knows when a pick is probably wrong, but says so in a dim tag and then
 | broken | "NAME is marked broken in nixpkgs, so the build will probably fail. RETURN again adds it anyway." |
 | insecure | "NAME has known security problems, and Nix refuses it by default. RETURN again adds it anyway." |
 
-A row with several reasons gives all of them in one message. For the user scope the message names CTRL+RETURN. `unfree` stays one press: it is common, and the nixarchy writer already handles it. The app's name comes from the loaded Apps list; if it is not there, the message uses the id.
+A row with several reasons gives all of them in one message. For the user scope the message names CTRL+RETURN. `unfree` stays one press: it is common, and the nixarchy writer already handles it. The guard covers Return, Space, Ctrl+Return and a click. Shift+Return keeps its own two presses, because the marks are not known for the other channel. The three confirmations never count for each other: a press on another route starts again. If a write is still running, the second press says so and stays armed. The terminal command `nixarchy-pkg pkg add` stays one step, and the manual will say so. The app's name comes from the loaded Apps list; if it is not there, the message uses the id.
 
 **Row marks.** `■` when the attribute is in the selection in any scope. The `user` tag stays the way to tell scopes apart on the Selection tab.
 
 **Tags.** In Apps and Services, a note that starts with `unfree` becomes the tag, and the rest of the note stays as text. `curated:chrome` is drawn as "in Apps".
 
-**Footer**, in the existing `contextHint`:
+**Footer**, in the existing `contextHint`. Return works whether or not the search field has the keyboard, so the hint names Return. Keys marked * work only when the list has the keyboard, so they show only then. `Menu.qml` tells the card which one has it. No row means no row hint.
 
-| Tab | Hint |
+| Row | Hint |
 |---|---|
-| Apps, Services | Space Turn on / Space Turn off; nothing on a settings row |
-| Selection | Space Remove |
+| App or service | Return Turn on / Return Turn off |
+| Settings row in Apps or Services | none; the row already says where to edit |
+| Selection | Return Remove |
 | Package search | today's text, plus "Shift+Return From stable (separate download)", naming the other channel, only when it is known |
-| Options | Return Edit; plus Space Remove on a set option outside search |
-| Drafts | Space Remove |
-| Flakes | Return Inspect, Space Remove (own inputs only), U Update; Return Declare on that row |
-| Queue | today's text, plus Return Open file or Return Show change |
+| Option search | Return Edit |
+| Option in the selection | Return Edit, Space* Remove |
+| Any user row while the user scope is unavailable | none; the reason is already shown |
+| Draft | Return Mark as reviewed (this runs `draft undraft`; it does not delete) |
+| Flakes, a reference typed and not inspected | Return Inspect, whatever row is selected |
+| Flakes, declared input | Return Inspect if it can be inspected; Space* Remove if this tool declared it; U* Update if it is locked and follows nothing |
+| Flakes, module, package or overlay | Return Show how to use |
+| Flakes, "declare this" row | Return Name it |
+| Flakes, while naming | none; the row already names its keys |
+| Queue | today's text (C*, Shift+C*), plus Return Open file if the row has a file, else Return Show details if it has any |
 
 **Option text:** the summary and the preview drop markup such as `{command}`, as the form already does.
 
@@ -87,13 +96,13 @@ Rejected: a dialog for the second press. It would need its own focus handling, a
 
 | Outcome | Proven by | When |
 |---|---|---|
-| O1 Two presses | tst_pkgmodel.qml: one press writes nothing for each reason; same package and scope adds; other package, other scope, timeout or new results do not. tst_menu.qml: real Return, Ctrl+Return and Space presses, a click, and a held key | pre-merge |
+| O1 Two presses | tst_pkgmodel.qml: for each mark, one press writes nothing and the message has the reason, the app name or id, and the right key; the second press sends the exact command. Another package, scope or route, a timeout and new results start again. `unfree` alone takes one press. A busy writer gives a message. tst_menu.qml: real Return, Space, Ctrl+Return, a click, and a held key | pre-merge |
 | O2 Selected mark | tst_card.qml, selected in system, in user, and not selected | pre-merge |
-| O3 Real keys | tst_card.qml, the hint for each row kind; tst_menu.qml, each named key does what the hint says | pre-merge |
-| O4 Form scope | tst_optionform.qml, both scopes | pre-merge |
-| O5 Tags | tst_card.qml, unfree note with and without more text, and "in Apps" | pre-merge |
-| O6 Flakes colours | tst_card.qml, note and declare rows | pre-merge |
-| O7 Stale index | tst_card.qml, stale and fresh | pre-merge |
+| O3 Real keys | tst_card.qml: every table row above, with the field and with the list having the keyboard, checked as the whole text so an extra key fails. tst_menu.qml: pressing each named key sends the command the hint promises | pre-merge |
+| O4 Form scope | tst_optionform.qml, the visible text on an unset option, in both scopes | pre-merge |
+| O5 Tags | tst_card.qml, drawn text and colour: unfree note with and without more text, and "in Apps"; an option with `{command}` in its text | pre-merge |
+| O6 Flakes colours | tst_card.qml, drawn colour of note and declare rows, selected and not | pre-merge |
+| O7 Stale index | tst_card.qml: the warning shows only when stale, and next to the user scope text. tst_menu.qml: the keys it names start a rebuild | pre-merge |
 | All, on a real screen | screenshots from a nixarchy virtual machine, one light and one dark theme, normal and large text | pre-merge |
 
 ## Steps
@@ -106,20 +115,20 @@ Write each test first and see it fail.
    Skills: none
 2. `Card.qml` `tagsOf`, the state glyph, `rowColor`, `previewText` and the summary text → verify by `tst_card.qml`
    Deps: none
-   Traps: the tag Repeater shadows `modelData`. The summary width counts gaps by whether tags are visible (#45). Search rows have no `attr`, selection rows have no `name`. A warning colour must not be the only sign: the tag text stays.
+   Traps: the tag Repeater shadows `modelData`. The summary width counts gaps by whether tags are visible (#45). Search rows have no `attr`, selection rows have no `name`. The selected row draws its name in its own colour, not `rowColor`. A warning colour must not be the only sign: the tag text stays.
    Skills: none
 3. `Card.qml` `contextHint` and `scopeStatus`; `OptionForm.qml` below the path → verify by `tst_card.qml`, `tst_menu.qml` and `tst_optionform.qml`
    Deps: 1, 2
-   Traps: `r` rebuilds the index only when the field does not have the keyboard, so the stale text must say how to leave it. The footer wraps; check it at the narrow width the tests already use. In option search, Space types a space and removes nothing.
+   Traps: `r` rebuilds the index only when the field does not have the keyboard, so the stale text must say how to leave it. The footer wraps; check it at the narrow width the tests already use. Hints must follow the guards in `inspectRow()`, `armFlake()` and `queueRows()`, not repeat them loosely.
    Skills: none
-4. `bin/nixarchy-pkg-keys`, `README.md`, `docs/manual/{packages,apps-and-services,the-menu,options}.md`, `docs/index.md` → verify by `bin/nixarchy-pkg-keys --print` and reading
+4. `bin/nixarchy-pkg-keys`, `README.md`, `docs/manual/{packages,apps-and-services,the-menu,options,from-a-terminal}.md`, `docs/index.md`, `assets/showcase/README.md` → verify by `bin/nixarchy-pkg-keys --print` and reading
    Deps: 1, 2, 3
    Traps: the manual quotes `curated: <name>`, which changes to "in Apps".
    Skills: none
-5. Run the built plugin in a disposable nixarchy virtual machine and look at every tab with the keyboard only. Replace the manual's screenshots of package search → verify by the images
+5. Run the built plugin in a disposable virtual machine from the `nixarchy-desktop` template (this machine has `/dev/kvm`) and look at every tab with the keyboard only. Replace images 05 and 06 in `docs/img/` and `assets/showcase/` → verify by one screenshot per tab for each theme and text size, listed in Evidence
    Deps: 1, 2, 3
    Traps: never restart or change the live shell. If the virtual machine cannot run the desktop, say so and leave the screenshots to the owner; do not call this step done.
-   Skills: microvm-sandbox
+   Skills: nixarchy-vm:microvm-sandbox
 
 ## Tests
 
@@ -140,4 +149,11 @@ None yet.
 
 ## Review triage
 
-None yet.
+- codex-plan r1: 7 findings
+- codex-plan r1 F1 the Drafts hint says remove, but the key promotes the draft => fixed (plan/2026-12-30-125-clear-choices.md)
+- codex-plan r1 F2 the footer table ignores which part has the keyboard and rows where a key does nothing => fixed (plan/2026-12-30-125-clear-choices.md)
+- codex-plan r1 F3 Flakes and Queue rows need separate hints => fixed (plan/2026-12-30-125-clear-choices.md)
+- codex-plan r1 F4 the two-press guard needs a clear boundary and tests across the add routes => fixed (plan/2026-12-30-125-clear-choices.md)
+- codex-plan r1 F5 several visual checks could pass with a wrong screen => fixed (plan/2026-12-30-125-clear-choices.md)
+- codex-plan r1 F6 the showcase README and its images are missing from files => fixed (plan/2026-12-30-125-clear-choices.md)
+- codex-plan r1 F7 the virtual machine step names no route => fixed (plan/2026-12-30-125-clear-choices.md)
