@@ -325,7 +325,7 @@ Item {
             case Qt.Key_Left:  if (!search.activeFocus) pkg.setTab(pkg.tab - 1); event.accepted = true; return
             case Qt.Key_Right: if (!search.activeFocus) pkg.setTab(pkg.tab + 1); event.accepted = true; return
             case Qt.Key_Tab:   pkg.setTab(pkg.tab + 1); event.accepted = true; return
-            case Qt.Key_Backtab: pkg.setTab(pkg.tab - 1); event.accepted = true; return
+            case Qt.Key_Backtab: pkg.setTab(pkg.tab - 1); if (pkg.tab === 0) root.focusTab(); event.accepted = true; return
             case Qt.Key_Return:
             case Qt.Key_Enter:
               if (pkg.packageRow() && (event.modifiers & Qt.ControlModifier)) {

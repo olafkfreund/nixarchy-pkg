@@ -491,6 +491,7 @@ TestCase {
     keyClick(Qt.Key_Slash); verify(search.activeFocus)
     keyClick(Qt.Key_Tab); compare(pkg.tabName, "Apps"); verify(!search.activeFocus)
     keyClick(Qt.Key_Backtab); compare(pkg.tabName, "Find"); wait(30); verify(search.activeFocus)
+    keyClick(Qt.Key_Backtab); compare(pkg.tabName, "Find"); wait(30); verify(search.activeFocus, "no tab before Find: the field keeps the keyboard")
     keyClick(Qt.Key_Escape); verify(!menu.opened)
   }
   function test_find_stale_index_line_names_working_keys() {
