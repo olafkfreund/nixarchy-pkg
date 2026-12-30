@@ -31,26 +31,35 @@ reading before you wonder where your packages went.
 
 ## Install the plugin
 
-In your Home Manager configuration:
-
-```nix
-{
-  inputs.nixarchy-pkg.url = "github:olafkfreund/nixarchy-pkg";
-
-  programs.nixarchy.plugins.nixarchy-pkg.src =
-    inputs.nixarchy-pkg.packages.${pkgs.system}.default;
-}
-```
-
-Rebuild, then enable it:
+nixarchy installs it for you and turns it on at your first login. If it is off:
 
 ```bash
 omarchy plugin enable nixarchy.pkg
 ```
 
+To use a newer version than the one your nixarchy pins:
+
+```nix
+# flake.nix
+inputs.nixarchy-pkg = {
+  url = "github:olafkfreund/nixarchy-pkg";
+  inputs.nixpkgs.follows = "nixpkgs";
+};
+
+# your Home Manager configuration
+programs.nixarchy.plugins."nixarchy.pkg".src =
+  inputs.nixarchy-pkg.packages.${pkgs.stdenv.hostPlatform.system}.default;
+```
+
+The name must be `"nixarchy.pkg"`: under any other name nixarchy's own pinned
+version can win without a message.
+
+Then rebuild.
+
 ## Give it a key
 
-Nothing binds one for you. Pick a chord that is free —
+A new nixarchy install binds `SUPER+ALT+N`. An older one may have no key for it;
+then pick a chord that is free —
 `omarchy menu keybindings --print` lists what is taken, and `SUPER+SHIFT+N`
 is a common clash with nvim.
 
