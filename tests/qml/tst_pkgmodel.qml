@@ -1098,11 +1098,9 @@ TestCase {
 
   function test_risky_package_takes_two_presses_data() {
     return [
-      { tag: "app", flags: ["curated:chrome"], says: ["Google Chrome is in Apps, with its module and defaults.", "only the bare package"] },
-      { tag: "app not loaded", flags: ["curated:gone"], says: ["gone is in Apps"] },
       { tag: "broken", flags: ["broken"], says: ["p is marked broken in nixpkgs", "adds it anyway"] },
       { tag: "insecure", flags: ["insecure"], says: ["p has known security problems", "adds it anyway"] },
-      { tag: "all", flags: ["unfree", "broken", "insecure", "curated:chrome"], says: ["Google Chrome is in Apps", "marked broken", "security problems"] }
+      { tag: "both", flags: ["unfree", "broken", "insecure"], says: ["marked broken", "security problems"] }
     ]
   }
   function test_risky_package_takes_two_presses(data) {
@@ -1122,6 +1120,28 @@ TestCase {
     verify(m.message.includes("CTRL+RETURN again"), m.message)
     m.addInUserScope()
     compare(sent(), "pkg add --scope user p")
+  }
+  // nixarchy's writer refuses the bare package of an app, so none is asked for.
+  function test_an_apps_package_leads_to_the_app_data() {
+    return [{ tag: "return", press: () => m.activate(), key: "RETURN" },
+            { tag: "user", press: () => m.addInUserScope(), key: "CTRL+RETURN" },
+            { tag: "other channel", press: () => m.addFromOtherChannel(), key: "SHIFT+RETURN" }]
+  }
+  function test_an_apps_package_leads_to_the_app(data) {
+    searchPackages([flagged("google-chrome", ["unfree", "broken", "curated:chrome"])])
+    m.state = { channel: "stable", apps: [{ id: "chrome-extra", label: "Chrome extra", category: "A" }, { id: "chrome", label: "Chrome (Browser)", category: "Browser" },
+                                          { id: "chrome.settings", settings: true }] }
+    data.press()
+    compare(m.message, "Chrome is in Apps, with its module and defaults. " + data.key + " again shows it there.")
+    compare(m.tab, 2)
+    data.press()
+    compare(sent(), ""); compare(m.tab, 0); compare(m.query, "chrome")
+    compare(m.rowAt(m.cursor).id, "chrome"); compare(m.armedAdd, ""); compare(m.message, "")
+  }
+  function test_an_unknown_app_is_named_by_its_id() {
+    searchPackages([flagged("p", ["curated:gone"])])
+    m.activate()
+    verify(m.message.startsWith("gone is in Apps"), m.message)
   }
   function test_ordinary_package_takes_one_press_data() {
     return [{ tag: "none", flags: [] }, { tag: "unfree", flags: ["unfree"] }, { tag: "missing", flags: undefined }]

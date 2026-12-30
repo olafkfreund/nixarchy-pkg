@@ -148,7 +148,7 @@ Singleton {
   // comparison is the belt to its braces.
   property string armedChannel: ""
   // "<scope>:<name>" of a package that is broken, insecure or already an app,
-  // after its first press. At most one of the two is ever armed.
+  // after its first press; the scope is "other" for SHIFT+RETURN on an app. At most one of the two is ever armed.
   property string armedAdd: ""
   property string _armedAddText: ""
   property Timer _channelArmTimer: Timer {
@@ -1006,27 +1006,42 @@ Singleton {
     addPackage(row, "user")
   }
 
-  // Why this package is probably not the one to add, or "".
+  // The app that already covers this package, or "".
+  function appOf(row) {
+    const flag = (row.flags || []).find(f => f.indexOf("curated:") === 0)
+    return flag === undefined ? "" : flag.slice(8)
+  }
+
+  // What the first press says, or "" when one press is enough.
   function addWarning(row, press) {
-    const flags = row.flags || [], why = []
-    const curated = flags.find(f => f.indexOf("curated:") === 0)
-    if (curated !== undefined) {
-      const id = curated.slice(8), app = (state.apps || []).find(a => a.id === id)
-      why.push((app && app.label || id) + " is in Apps, with its module and defaults.")
+    const id = appOf(row)
+    if (id !== "") {
+      const app = (state.apps || []).find(a => a.id === id)
+      // The catalogue's label ends "(Category)".
+      return String(app && app.label || id).replace(/ \([^)]*\)$/, "")
+        + " is in Apps, with its module and defaults. " + press + " again shows it there."
     }
+    const flags = row.flags || [], why = []
     if (flags.indexOf("broken") >= 0)
       why.push(row.name + " is marked broken in nixpkgs, so the build will probably fail.")
     if (flags.indexOf("insecure") >= 0)
       why.push(row.name + " has known security problems, and Nix refuses it by default.")
-    if (why.length === 0) return ""
-    why.push(press + (curated !== undefined ? " again adds only the bare package." : " again adds it anyway."))
-    return why.join(" ")
+    return why.length === 0 ? "" : why.concat(press + " again adds it anyway.").join(" ")
   }
 
-  // A pick with a warning takes two presses of the same key: the first says
-  // why, the second adds it.
+  // The field follows, so what narrows the list can be seen and cleared.
+  signal appShown(string id)
+  function showApp(id) {
+    setTab(0)
+    appShown(id)
+    setQuery(id)
+    cursor = Math.max(0, rows().findIndex(r => r.id === id))
+  }
+
+  // A pick with a warning takes two presses: the first says why, the second
+  // adds it, or opens the app, whose bare package nixarchy always refuses.
   function addPackage(row, scope) {
-    const key = scope + ":" + row.name, why = addWarning(row, scope === "user" ? "CTRL+RETURN" : "RETURN")
+    const key = scope + ":" + row.name, why = addWarning(row, scope === "user" ? "CTRL+RETURN" : scope === "other" ? "SHIFT+RETURN" : "RETURN")
     if (why === "" || armedAdd !== key) disarm()
     if (why === "") { write(["pkg", "add", "--scope", scope, row.name]); return }
     if (armedAdd !== key) {
@@ -1036,6 +1051,7 @@ Singleton {
       _channelArmTimer.restart()
       return
     }
+    if (appOf(row) !== "") { disarm(); showApp(appOf(row)); return }
     if (busy || applying) {
       _armedAddText = applying ? "an apply is running \u2014 wait for it to finish"
                                : "another change is still running \u2014 press the key again in a moment"
@@ -1069,6 +1085,7 @@ Singleton {
     if (!indexTab || !searching || tab !== 2) return
     var row = rowAt(cursor)
     if (!row) return
+    if (appOf(row) !== "") { addPackage(row, "other"); return }
     if (armedAdd !== "") disarm()
 
     var mine = state.channel || "custom"

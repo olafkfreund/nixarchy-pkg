@@ -989,6 +989,7 @@ TestCase {
         list: "Return Queue for system   Ctrl+Return Queue for user   Shift+Return From stable (separate download)" },
       { tag: "package from stable", tab: 2, query: "g", state: { channel: "stable" }, row: { name: "git" },
         list: "Return Queue for system   Shift+Return From unstable (separate download)" },
+      { tag: "package in Apps", tab: 2, query: "g", user: yes, state: { channel: "stable" }, row: { name: "git", flags: ["unfree", "curated:git"] }, list: "Return Show in Apps" },
       { tag: "no results", tab: 2, query: "g", list: "" },
       { tag: "option search", tab: 3, query: "g", row: { name: "a.b", type: "boolean" }, list: "Return Edit" },
       { tag: "option", tab: 3, row: { path: "a.b", scope: "system" }, list: "Return Edit   Space Remove", field: "Return Edit" },

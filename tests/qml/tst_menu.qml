@@ -344,6 +344,18 @@ TestCase {
     keyClick(data.key, data.mod)
     compare(pkg._writer.command.slice(1), ["pkg", "add", "--scope", data.scope, "p"])
   }
+  function test_an_apps_package_opens_the_app() {
+    fresh()
+    pkg.setTab(2); search.text = "chrome"
+    pkg.state = { apps: [{ id: "a", label: "A", enabled: false }, { id: "chrome", label: "Chrome (Browser)", enabled: false }] }
+    pkg.results = [{kind:"pkg", name:"google-chrome", scope:"system", flags:["curated:chrome"]}]
+    search.forceActiveFocus(); wait(30)
+    keyClick(Qt.Key_Return); keyClick(Qt.Key_Return)
+    compare(pkg.tab, 0); compare(search.text, "chrome"); verify(!search.activeFocus)
+    compare(sent(), ""); compare(hint(), "Return Turn on")
+    keyClick(Qt.Key_Return)
+    compare(sent(), "toggle app chrome")
+  }
   function test_return_then_space_is_the_same_action() {
     riskyRows()
     keyClick(Qt.Key_Return); keyClick(Qt.Key_Space)

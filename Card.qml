@@ -91,6 +91,7 @@ Item {
       case 1: return r.settings === true ? "" : r.enabled ? "Return Turn off" : "Return Turn on"
       case 2: {
         if (!m.searching) return "Return Remove"
+        if ((r.flags || []).some(f => f.indexOf("curated:") === 0)) return "Return Show in Apps"
         const mine = m.state ? m.state.channel : ""
         const other = mine === "unstable" ? "stable" : mine === "stable" ? "unstable" : ""
         return keys("Return Queue for system",

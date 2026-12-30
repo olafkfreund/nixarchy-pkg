@@ -74,11 +74,13 @@ heeding: the app row gets you the NixOS module with its policies and
 defaults, and the bare package gets you a binary. Same software, different
 amount of it.
 
-`unfree` packages are added with one press. `broken`, `insecure` and `in Apps`
-take two: the first says why, and for an app names the entry in Apps, and the
-second adds the package anyway. `RETURN`, `SPACE` and a click count as the
-same press; `CTRL+RETURN`, for the user scope, needs its own two. Another key,
-another row or ten seconds cancels, and holding the key down does not count.
+`unfree` packages are added with one press. `broken` and `insecure` take two:
+the first says why, and the second adds the package anyway. For `in Apps` the
+first press names the app and the second opens it on the Apps tab, where
+`RETURN` turns it on; nixarchy does not add the bare package of an app.
+`RETURN`, `SPACE` and a click count as the same press; `CTRL+RETURN`, for the
+user scope, needs its own two. Another key, another row or ten seconds cancels,
+and holding the key down does not count.
 
 A row with `■` is already in your selection.
 

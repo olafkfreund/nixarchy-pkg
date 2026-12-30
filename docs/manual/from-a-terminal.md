@@ -23,7 +23,7 @@ declining to do something is an answer.
 | `state` | Everything the panel draws: apps, services, packages, options, drafts |
 | `search <query> --kind pkg\|opt [--limit N]` | The index, ranked |
 | `toggle app\|service <id>` | What `SPACE` does |
-| `pkg add <attr> [--stable\|--unstable]` | What `RETURN` and `SHIFT+RETURN` do, but in one step: only the panel asks twice about a `broken`, `insecure` or `in Apps` package |
+| `pkg add <attr> [--stable\|--unstable]` | What `RETURN` and `SHIFT+RETURN` do, but in one step: only the panel asks twice about a `broken` or `insecure` package |
 | `pkg remove <attr>` | |
 | `opt describe <path>` | An option's type, default, example and docs |
 | `opt set <path> <value>` / `opt remove <path>` | |

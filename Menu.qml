@@ -154,6 +154,7 @@ Item {
 
   Connections {
     target: PkgModel
+    function onAppShown(id) { search.text = id }
     // Only fired when naming was abandoned by leaving the tab. ESC goes
     // through the handler below, which puts the flakeref BACK in the field
     // on purpose -- so this cannot be a plain naming-changed watcher (#43).
