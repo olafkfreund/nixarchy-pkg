@@ -2466,7 +2466,8 @@ cmd_state() {
 FLAKE_LIB=$SELF
 # A link to this script: the file is next to the real one.
 if [ -L "$SELF" ]; then FLAKE_LIB=$(readlink -f -- "$SELF") || die "cannot follow the link $SELF"; fi
-readonly FLAKE_LIB="${FLAKE_LIB%/bin/*}/lib/flake.sh"
+# `..` is taken from the real folder, so a link to bin/ works as well.
+readonly FLAKE_LIB="${FLAKE_LIB%/*}/../lib/flake.sh"
 [ -r "$FLAKE_LIB" ] || die "this install is incomplete: $FLAKE_LIB is missing"
 # shellcheck source=../lib/flake.sh
 . "$FLAKE_LIB"

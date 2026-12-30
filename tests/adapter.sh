@@ -8,7 +8,8 @@ set -euo pipefail
 
 HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 readonly ADAPTER="${ADAPTER_OVERRIDE:-$HERE/bin/nixarchy-pkg}"
-readonly FLAKE_LIB="${ADAPTER%/bin/*}/lib/flake.sh"   # the part of it that holds the flake commands
+# The part of it that holds the flake commands.
+FLAKE_LIB=$(readlink -f -- "$ADAPTER"); readonly FLAKE_LIB="${FLAKE_LIB%/*}/../lib/flake.sh"
 # The installed catalogue, or a copy of its templates on any other machine.
 # The copy brings no writers, so the checks that need one are skipped there.
 TEMPLATES=/etc/nixarchy HAVE_WRITERS=true
@@ -120,15 +121,17 @@ CAN_TOGGLE=true
 
 echo "the sourced file"
 PARTS=$(mktemp -d); mkdir "$PARTS/bin" "$PARTS/lib" "$PARTS/no-flake"
-cp "$ADAPTER" "$PARTS/bin/"; cp "$FLAKE_LIB" "$PARTS/lib/"; ln -s "$PARTS/bin/nixarchy-pkg" "$PARTS/link"
+cp "$ADAPTER" "$PARTS/bin/nixarchy-pkg"; cp "$FLAKE_LIB" "$PARTS/lib/"
+ln -s "$PARTS/bin/nixarchy-pkg" "$PARTS/link"; ln -s "$PARTS/bin" "$PARTS/no-flake/dir"
 parts() { NIXARCHY_FLAKE="$PARTS/no-flake" "$@"; }
 check "a link to the adapter finds it" jq -e '.ok and .inputs == []' <<<"$(parts "$PARTS/link" flake list)"
+check "so does a link to its folder" jq -e '.ok' <<<"$(parts "$PARTS/no-flake/dir/nixarchy-pkg" flake list)"
 check "started from its own folder, too" jq -e '.ok' <<<"$(cd "$PARTS/bin" && parts bash nixarchy-pkg flake list)"
 rm "$PARTS/lib/flake.sh"
 for args in state "search foo" "flake list"; do
-  # shellcheck disable=SC2016,SC2086  # $f is jq's; $args is split on purpose.
-  check "without it, $args answers one error naming it" jq -es --arg f "$PARTS/lib/flake.sh" \
-    'length == 1 and .[0].ok == false and (.[0].error | contains($f))' <<<"$(parts "$PARTS/link" $args 2>&1)"
+  # shellcheck disable=SC2086  # split on purpose.
+  check "without it, $args answers one error naming it" jq -es \
+    'length == 1 and .[0].ok == false and (.[0].error | endswith("/lib/flake.sh is missing"))' <<<"$(parts "$PARTS/link" $args 2>&1)"
 done
 rm -rf "$PARTS"
 
