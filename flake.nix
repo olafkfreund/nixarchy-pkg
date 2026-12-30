@@ -48,7 +48,7 @@
                 cp ${./manifest.json} "$out/manifest.json"
                 cp ${./qmldir} "$out/qmldir"
                 for f in ${./Menu.qml} ${./Panel.qml} ${./Card.qml} \
-                         ${./PkgModel.qml} ${./OptionForm.qml} ${./OptionValues.js}; do
+                         ${./PkgModel.qml} ${./OptionForm.qml} ${./OptionValues.js} ${./Rows.js}; do
                   cp "$f" "$out/$(basename "$f" | sed 's/^[a-z0-9]*-//')"
                 done
                 # The bar mark. Without it the widget draws nothing, and the
@@ -151,6 +151,7 @@
                 # The shipped qmldir lists only the singleton, which hides the
                 # other types from the tests' root files here. Add them to
                 # this copy only.
+                cp ${./Rows.js} Rows.js; cp ${./OptionValues.js} OptionValues.js
                 cp ${./qmldir} qmldir; chmod u+w qmldir
                 printf '%s\n' 'Card 1.0 Card.qml' 'OptionForm 1.0 OptionForm.qml' \
                   'Panel 1.0 Panel.qml' 'Menu 1.0 Menu.qml' >> qmldir
@@ -169,7 +170,6 @@
                 qmltestrunner -input tst_pkgmodel.qml \
                   -import "$PWD/imports" \
                   -import "${pkgs.qt6.qtdeclarative}/lib/qt-6/qml"
-                cp ${./OptionValues.js} OptionValues.js
                 cp ${./tests/qml/tst_js.qml} tst_js.qml
                 qmltestrunner -input tst_js.qml \
                   -import "$PWD/imports" \
@@ -274,7 +274,7 @@
           no-text-multiplier = pkgs.runCommand "nixarchy-pkg-text-scale" { } ''
             # Every file: no second scale, under any name.
             for f in ${./Menu.qml} ${./Panel.qml} ${./Card.qml} \
-                     ${./PkgModel.qml} ${./OptionForm.qml} ${./OptionValues.js}; do
+                     ${./PkgModel.qml} ${./OptionForm.qml} ${./OptionValues.js} ${./Rows.js}; do
               if grep -nE 'textScale|uiScale|\bpx\(' "$f"; then
                 echo "a text multiplier above; size from a Style.font.* token" >&2
                 exit 1
@@ -299,7 +299,7 @@
           # is the one visual bug a user cannot fix from their own config.
           no-hardcoded-colours = pkgs.runCommand "nixarchy-pkg-colours" { } ''
             for f in ${./Menu.qml} ${./Panel.qml} ${./Card.qml} \
-                     ${./PkgModel.qml} ${./OptionForm.qml} ${./OptionValues.js}; do
+                     ${./PkgModel.qml} ${./OptionForm.qml} ${./OptionValues.js} ${./Rows.js}; do
               if grep -nE '"#[0-9a-fA-F]{3,8}"' "$f"; then
                 echo "hardcoded colour above; use a Color.* token" >&2
                 exit 1
