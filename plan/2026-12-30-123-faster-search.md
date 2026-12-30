@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 issue: 123
 tiers:
   1: "standard — two small edits on the search path, with regression tests"
