@@ -59,6 +59,8 @@
                 cp ${./bin/nixarchy-pkg}      "$out/bin/nixarchy-pkg"
                 cp ${./bin/nixarchy-pkg-keys} "$out/bin/nixarchy-pkg-keys"
                 chmod +x "$out/bin/"*
+                mkdir -p "$out/lib"
+                cp ${./lib/flake.sh} "$out/lib/flake.sh"
               '';
         }
       );
@@ -73,8 +75,10 @@
           shellcheck =
             pkgs.runCommand "nixarchy-pkg-shellcheck" { nativeBuildInputs = [ pkgs.shellcheck ]; }
               ''
-                shellcheck ${./bin/nixarchy-pkg} ${./bin/nixarchy-pkg-keys} ${./tests/adapter.sh} \
-                  ${./tests/qml-load.sh} ${./tools/record-tour.sh} ${./tests/fixtures/apply-1820.sh}
+                # One tree, so the adapter's `source` line is followed.
+                cd ${./.}
+                shellcheck -x -P SCRIPTDIR bin/nixarchy-pkg bin/nixarchy-pkg-keys lib/flake.sh \
+                  tests/adapter.sh tests/qml-load.sh tools/record-tour.sh tests/fixtures/apply-1820.sh
                 touch "$out"
               '';
 
@@ -106,6 +110,13 @@
             while IFS= read -r f; do
               test -f "$built/$f" || { echo "missing entry point: $f" >&2; exit 1; }
             done <<< "$files"
+            # The adapter as shipped finds the file it sources. `bash`, because
+            # the sandbox has no /usr/bin/env; a bare `flake` answers an error
+            # with exit 0 either way, so ask for something that succeeds.
+            mkdir empty
+            HOME=$PWD NIXARCHY_FLAKE=$PWD/empty bash "$built/bin/nixarchy-pkg" flake list > answer
+            jq -es 'length == 1 and .[0].ok and .[0].inputs == []' answer > /dev/null ||
+              { cat answer >&2; exit 1; }
             touch "$out"
           '';
 

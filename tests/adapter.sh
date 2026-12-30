@@ -8,6 +8,7 @@ set -euo pipefail
 
 HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 readonly ADAPTER="${ADAPTER_OVERRIDE:-$HERE/bin/nixarchy-pkg}"
+readonly FLAKE_LIB="${ADAPTER%/bin/*}/lib/flake.sh"   # the part of it that holds the flake commands
 # The installed catalogue, or a copy of its templates on any other machine.
 # The copy brings no writers, so the checks that need one are skipped there.
 TEMPLATES=/etc/nixarchy HAVE_WRITERS=true
@@ -116,6 +117,20 @@ echo "note: catalogue cases use app '${APP:-none}', service '${SVC:-none}'; neve
 CAN_TOGGLE=true
 [ -n "$APP" ] || { fail "no app row the tests can round-trip (every row is a settings row, on by default, or not in the '# <id>.enable = true;  #@ <id>' shape)"; CAN_TOGGLE=false; }
 [ -n "$SVC" ] || { fail "no service row the tests can round-trip (every row is gated, or not in the '# <option> = true;  #@ <id>' shape)"; CAN_TOGGLE=false; }
+
+echo "the sourced file"
+PARTS=$(mktemp -d); mkdir "$PARTS/bin" "$PARTS/lib" "$PARTS/no-flake"
+cp "$ADAPTER" "$PARTS/bin/"; cp "$FLAKE_LIB" "$PARTS/lib/"; ln -s "$PARTS/bin/nixarchy-pkg" "$PARTS/link"
+parts() { NIXARCHY_FLAKE="$PARTS/no-flake" "$@"; }
+check "a link to the adapter finds it" jq -e '.ok and .inputs == []' <<<"$(parts "$PARTS/link" flake list)"
+check "started from its own folder, too" jq -e '.ok' <<<"$(cd "$PARTS/bin" && parts bash nixarchy-pkg flake list)"
+rm "$PARTS/lib/flake.sh"
+for args in state "search foo" "flake list"; do
+  # shellcheck disable=SC2016,SC2086  # $f is jq's; $args is split on purpose.
+  check "without it, $args answers one error naming it" jq -es --arg f "$PARTS/lib/flake.sh" \
+    'length == 1 and .[0].ok == false and (.[0].error | contains($f))' <<<"$(parts "$PARTS/link" $args 2>&1)"
+done
+rm -rf "$PARTS"
 
 echo "state"
 CONFIG=$(fresh_config); export XDG_CONFIG_HOME="$CONFIG"
@@ -2483,8 +2498,8 @@ check "long grandchild finishes" wait67_done "$W67/gc.done"
 out=$(run67 recover)
 check "long grandchild recovery succeeds" jq -e '.ok == true' <<<"$out"
 check "long grandchild recovery restores apps.nix" test "$(md5sum < "$A67")" = "$before"
-check "timeout -k covers ten write-time calls" test "$(grep -Ec 'timeout -k 10 120 "\$\{NIX\[@\]\}" flake (metadata|lock|update)' "$ADAPTER")" = 10
-check "no write-time call has the old timeout" test "$(grep -Ec 'timeout 120 (nix|"\$\{NIX\[@\]\}") flake (metadata|lock|update)' "$ADAPTER" || :)" = 0
+check "timeout -k covers ten write-time calls" test "$(grep -Ec 'timeout -k 10 120 "\$\{NIX\[@\]\}" flake (metadata|lock|update)' <(cat "$ADAPTER" "$FLAKE_LIB"))" = 10
+check "no write-time call has the old timeout" test "$(grep -Ec 'timeout 120 (nix|"\$\{NIX\[@\]\}") flake (metadata|lock|update)' <(cat "$ADAPTER" "$FLAKE_LIB") || :)" = 0
 rm -rf "$W67"
 
 echo "an interrupted write stops apply (#66)"
@@ -2570,7 +2585,7 @@ echo "the shape that caused it"
 # Comments are stripped first, or this trips on the comments explaining
 # why these shapes are gone. Requiring whitespace after the name keeps
 # `comm` from matching inside `command -v`.
-code() { grep -vE '^[[:space:]]*#' "$ADAPTER"; }
+code() { cat "$ADAPTER" "$FLAKE_LIB" | grep -vE '^[[:space:]]*#'; }
 heads_a_pipeline() { code | grep -qE '^[[:space:]]*(diff|comm|cmp)[[:space:]][^|]*\|'; }
 pipes_into_head() { code | grep -qE '(grep|diff|comm|cmp)[[:space:]][^|]*\|[[:space:]]*head([[:space:]]|$)'; }
 check "no diff, comm or cmp at the head of a pipeline" not heads_a_pipeline
