@@ -86,7 +86,18 @@ None yet.
 
 ## Evidence
 
-None yet.
+- 1 red: `bash tests/adapter.sh` → FAIL search compares bytes; FAIL capitals come first among ties; FAIL and not in the other case
+- 1: `bash tests/adapter.sh` → all three pass
+- 2 red: `bash tests/adapter.sh` → FAIL for all four lookup counts
+- 2: `bash tests/adapter.sh` → all four pass
+- O1: ten alternating runs, old (approval commit) and new, on the index the plan's table used → `firefox` 1.00 s to 0.42 s, `name1` 1.37 s to 0.55 s
+- O1, denser index: five alternating runs where about 30,000 rows match → 0.92 s to 0.48 s and 0.93 s to 0.48 s, which is just over half
+- O2: `search --limit 200000` with old and new on the denser index → equal rows and equal match and length order for all five queries, 9,164 to 126,279 rows each. On the plan's index three of the five queries match nothing, so it could not prove this
+- O3: `bash tests/adapter.sh` → 1 lookup for `search`, `state` and a missing cache; `state` 0.35 s to 0.28 s
+- All: `bash tests/adapter.sh` on this machine in six parallel parts → 1055 pass, none lost, only the known home_decide drift fails
+- All: `nix flake check`, `omarchy plugin validate` → exit 0
+
+How it was measured: LANG=en_GB.UTF-8, LC_ALL unset, load about 20. Both indexes have 114,166 package and 22,834 option rows, with an options cache holding the same number of option rows. The denser one builds names from one to four of 31 words, among them firefox, git, lib and python, and six-word descriptions, with random seed 123.
 
 ## Review triage
 

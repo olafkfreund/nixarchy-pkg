@@ -686,9 +686,11 @@ cmd_search() {
   [ -n "$user_reason" ] || user_available=true
   [ -z "$OPT_DIR" ] || [ ! -f "$OPT_DIR/rows.tsv" ] || rowsfile=$OPT_DIR/rows.tsv
 
+  # LC_ALL=C: compare bytes. The user's language rules double the time, and
+  # only A to Z need to ignore case here (#123).
   jq -n \
     --rawfile rows <(
-      awk -F'\t' -v OFS='\t' -v q="$query" -v want="$kind" -v lim="$limit" -v idx="$INDEX" -v rows="$rowsfile" -v user_available="$user_available" '
+      LC_ALL=C awk -F'\t' -v OFS='\t' -v q="$query" -v want="$kind" -v lim="$limit" -v idx="$INDEX" -v rows="$rowsfile" -v user_available="$user_available" '
         BEGIN { n = split(tolower(q), w, " ") }
         want != "" && $1 != want { next }
         # Option rows come from the flake when its cache is usable. Hide user
@@ -708,7 +710,7 @@ cmd_search() {
           # Shorter names first within a rank: "git" beats "gitAndTools.git-extras"
           print best, length($2), $1, $2, $3, $4, $5, (FILENAME == idx ? "system" : $6), (FILENAME == idx && $1 == "pkg" ? $6 : "")
         }
-      ' "$INDEX" ${rowsfile:+"$rowsfile"} | sort -t"$(printf '\t')" -k1,1n -k2,2n | head -n "$limit" | cut -f3-
+      ' "$INDEX" ${rowsfile:+"$rowsfile"} | LC_ALL=C sort -t"$(printf '\t')" -k1,1n -k2,2n | head -n "$limit" | cut -f3-
     ) \
     --rawfile extras <(extras_tsv) \
     --argjson stale "$stale" \
@@ -2388,10 +2390,14 @@ options_stamp() {
 # one answer never mixes two), OPT_STALE and OPT_JSON, the `options` object
 # every answer carries. A cache built for another flake, host or user is not
 # used at all: OPT_DIR stays empty and the source is "system".
+# Later calls in this process keep the first answer.
+OPT_RESOLVED=false
 OPT_DIR=""
 OPT_STALE=false
 OPT_JSON='{"source":"system","stale":false,"builtAt":null,"user":null,"homeManager":null,"perUser":null}'
 options_resolve() {
+  if $OPT_RESOLVED; then return 0; fi
+  OPT_RESOLVED=true
   local d flake host user meta
   OPT_DIR=""; OPT_STALE=false
   OPT_JSON='{"source":"system","stale":false,"builtAt":null,"user":null,"homeManager":null,"perUser":null}'
