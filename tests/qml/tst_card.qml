@@ -49,18 +49,19 @@ TestCase {
   // A QtObject, so a test can set tab and cursor and Card sees it change.
   QtObject {
     id: fakeModel
-    property var tabs: ["Apps", "Services", "Selection", "Options", "Drafts", "Flakes", "Queue"]
+    property var tabs: ["Find", "Apps", "Services", "Selection", "Options", "Drafts", "Flakes", "Queue"]
     property string tabName: "Apps"
     property int tab: tabs.indexOf(tabName)
     property int cursor: 0
     property int count: 3
     function rows() { return theRows }
+    function viewOf(row) { return row && row.view || tabName }
     function rowAt(i) { return (i >= 0 && i < theRows.length) ? theRows[i] : null }
     property bool busy: false
     property bool reindexing: false
     property string selCount: "2"
     property string queueCount: "?"
-    function tabCount(i) { return i === 2 ? selCount : i === 6 ? queueCount : "" }
+    function tabCount(i) { return tabs[i] === "Selection" ? selCount : tabs[i] === "Queue" ? queueCount : "" }
     property bool inspecting: false
     property bool flakeTab: tabName === "Flakes"
     property string query: ""
@@ -436,7 +437,7 @@ TestCase {
 
   function test_tab_hover() {
     var tabs = find(card, "QQuickRow")
-    var item = tabs.children[1]
+    var item = tabs.children[2]
     var text = null
     for (var i = 0; i < item.children.length; i++)
       if (item.children[i].hasOwnProperty("text")) { text = item.children[i]; break }
@@ -515,10 +516,10 @@ TestCase {
   }
 
   function test_tab_labels_carry_counts() {
-    compare(tabLabel(2).text, "Selection 2")
-    compare(tabLabel(6).text, "Queue ?")
-    compare(tabLabel(0).text, "Apps")
-    var sel = tabLabel(2), q = tabLabel(6)
+    compare(tabLabel(3).text, "Selection 2")
+    compare(tabLabel(7).text, "Queue ?")
+    compare(tabLabel(0).text, "Find")
+    var sel = tabLabel(3), q = tabLabel(7)
     fakeModel.selCount = "5"
     fakeModel.queueCount = ""
     compare(sel.text, "Selection 5")
@@ -531,7 +532,7 @@ TestCase {
     tryVerify(function () { return h.contentWidth > h.width })
     fakeModel.tabName = "Queue"
     tryCompare(h, "contentX", h.contentWidth - h.width)
-    fakeModel.tabName = "Apps"
+    fakeModel.tabName = "Find"
     tryCompare(h, "contentX", 0)
   }
 
@@ -979,6 +980,12 @@ TestCase {
   function test_hint_names_the_keys_that_work_data() {
     var yes = { available: true, reason: "" }
     return [
+      { tag: "find app", tab: "Find", query: "g", row: { view: "Apps", id: "a", enabled: false }, list: "Return Turn on" },
+      { tag: "find service", tab: "Find", query: "g", row: { view: "Services", id: "a", enabled: true }, list: "Return Turn off" },
+      { tag: "find option", tab: "Find", query: "g", row: { view: "Options", name: "a.b", type: "boolean" }, list: "Return Edit" },
+      { tag: "find package", tab: "Find", query: "g", user: yes, state: { channel: "unstable" }, row: { view: "Selection", name: "git" },
+        list: "Return Queue for system   Ctrl+Return Queue for user   Shift+Return From stable (separate download)" },
+      { tag: "find package in Apps", tab: "Find", query: "g", row: { view: "Selection", name: "git", flags: ["curated:git"] }, list: "Return Show in Apps" },
       { tag: "app off", tab: "Apps", row: { id: "a", enabled: false }, list: "Return Turn on" },
       { tag: "service on", tab: "Services", row: { id: "a", enabled: true }, list: "Return Turn off" },
       { tag: "settings", tab: "Apps", row: { id: "a.settings", enabled: false, settings: true }, list: "" },
@@ -1032,6 +1039,38 @@ TestCase {
     compare(hint.text, d.list)
     card.typing = true
     compare(hint.text, d.field !== undefined ? d.field : d.list)
+  }
+
+  function test_find_draws_each_row_as_its_own_tab_does() {
+    fakeModel.query = "g"; fakeModel.state = { packages: [{ attr: "git" }] }
+    useRows([{ view: "Apps", section: "Apps", id: "git", label: "Git (Tool)", enabled: false, recommended: true, note: "unfree \u2014 note", line: "git.enable = true;" },
+             { view: "Options", section: "Options", kind: "opt", name: "git", type: "boolean", set: false, preview: "OPTION git" },
+             { view: "Selection", section: "Packages", kind: "pkg", name: "git", flags: ["unfree"], preview: "PACKAGE git" }], "Find")
+    var lv = find(card, "QQuickListView"), scope = byName(card, "scopeStatus")
+    tryVerify(function () {
+      var texts = Array.from(lv.contentItem.children).filter(k => k.visible).map(k => k.text)
+      return ["Apps", "Options", "Packages"].every(t => texts.filter(x => x === t).length === 1)
+    })
+    compare([0, 1, 2].map(i => find(lv.itemAtIndex(i), "QQuickImage").visible), [true, false, false])
+    compare(textOf(lv.itemAtIndex(1)), "\u25a1"); compare(textOf(lv.itemAtIndex(2)), "\u25a0", "only the package is in the selection")
+    compare(card.tagsOf(theRows[0]), ["recommended", "unfree"])
+    verify(card.previewText.includes("git.enable = true;")); compare(scope.text, "")
+    fakeModel.cursor = 1; compare(card.previewText, "OPTION git"); compare(scope.text, "")
+    fakeModel.cursor = 2; compare(card.previewText, "PACKAGE git"); verify(scope.text.includes("Home Manager part is missing"))
+  }
+  function test_find_says_what_is_missing() {
+    fakeModel.query = "g"
+    useRows([{ view: "Apps", section: "Apps", id: "git", label: "Git", enabled: false }], "Find")
+    var line = byName(card, "missingLine")
+    compare(line.visible, false)
+    try {
+      fakeModel.searchLoading = true
+      compare(line.text, "Searching options and packages\u2026"); compare(line.visible, true)
+      fakeModel.searchLoading = false; fakeModel.searchError = "no search index yet"
+      compare(line.text, "Options and packages are missing: no search index yet")
+      compare(byName(card, "contextHint").text, "Return Turn on")
+      fakeModel.tabName = "Selection"; compare(line.visible, false)
+    } finally { fakeModel.searchLoading = false; fakeModel.searchError = "" }
   }
 
   function test_stale_index_warns_in_package_search_only() {

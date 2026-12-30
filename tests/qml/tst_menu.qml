@@ -473,6 +473,137 @@ TestCase {
       verify(pkg.reindexing)
     } finally { pkg.indexStale = false; pkg._reindexer.running = false; pkg.reindexing = false }
   }
+  // ---- Find (#128) ----------------------------------------------------
+  function foundState() {
+    return { ok: true, channel: "stable", services: [{ id: "foosvc", label: "foosvc", enabled: true }],
+             apps: [{ id: "foo", label: "Foo (Browser)", enabled: false }, { id: "chrome", label: "Chrome (Browser)", enabled: false }],
+             packages: [], options: [], drafts: [] }
+  }
+  function answer(rows) { return JSON.stringify({ ok: true, query: "foo", rows: rows }) }
+  function pkgRow(name, flags) { return { kind: "pkg", name: name, scope: "system", flags: flags || [] } }
+  function optRow(name, scope) { return { kind: "opt", name: name, scope: scope || "system", type: "boolean", flags: [] } }
+  // The tab with "foo" typed, its rows there, and the list holding the keyboard.
+  function searched(tab, rows, state) {
+    fresh()
+    pkg.showTab(tab); pkg.state = state || foundState(); pkg.userScope = { available: true, reason: "" }
+    search.text = "foo"
+    if (pkg.indexTab) { pkg.runSearch(); pkg._searcher.deliver(answer(rows)) }
+    menu.focusList(); wait(30)
+  }
+  function goTo(id) { pkg.cursor = pkg.rows().map(r => r.id || r.name).lastIndexOf(id); verify(pkg.rowAt(pkg.cursor), id) }
+  function outcome(tab) {
+    return sent() || (form.open ? "form " + form.path + " " + form.scope : "")
+      || (pkg.tabName !== tab ? pkg.tabName + " " + search.text : "")
+      || (pkg.armedAdd || pkg.armedChannel ? "asks" : "nothing")
+  }
+  // What each key does on each kind of row: first press, then second.
+  function test_find_keys_do_what_the_rows_own_tab_does_data() {
+    var none = Qt.NoModifier, ctrl = Qt.ControlModifier, shift = Qt.ShiftModifier, ret = Qt.Key_Return
+    var rows = {
+      app: ["Apps", { id: "foo" }, "toggle app foo", "toggle app foo", "toggle app foo", "nothing"],
+      service: ["Services", { id: "foosvc" }, "toggle service foosvc", "toggle service foosvc", "toggle service foosvc", "nothing"],
+      option: ["Options", optRow("programs.foo.enable"), "form programs.foo.enable system", "nothing", "form programs.foo.enable system", "nothing"],
+      userOption: ["Options", optRow("programs.foo.enable", "user"), "form programs.foo.enable user", "nothing", "form programs.foo.enable user", "nothing"],
+      package: ["Selection", pkgRow("foo"), "pkg add --scope system foo", "pkg add --scope system foo", "pkg add --scope user foo", "asks > pkg add --scope system --unstable foo"],
+      broken: ["Selection", pkgRow("foo", ["broken"]), "asks > pkg add --scope system foo", "asks > pkg add --scope system foo", "asks > pkg add --scope user foo", "asks > pkg add --scope system --unstable foo"],
+      appPackage: ["Selection", pkgRow("google-chrome", ["curated:chrome"]), "asks > Apps chrome", "asks > Apps chrome", "asks > Apps chrome", "asks > Apps chrome"]
+    }
+    var out = []
+    for (var k in rows) {
+      var r = rows[k];
+      [["return", ret, none, r[2]], ["space", Qt.Key_Space, none, r[3]], ["ctrl", ret, ctrl, r[4]], ["shift", ret, shift, r[5]]].forEach(c =>
+        out.push({ tag: k + " " + c[0], tab: r[0], row: r[1], key: c[1], mod: c[2], does: c[3].split(" > ") }))
+    }
+    return out
+  }
+  function test_find_keys_do_what_the_rows_own_tab_does(d) {
+    [d.tab, "Find"].forEach(tab => {
+      searched(tab, d.row.id ? [] : [d.row])
+      goTo(d.row.id || d.row.name)
+      keyClick(d.key, d.mod)
+      compare(outcome(tab), d.does[0], tab + ", first press")
+      if (d.does.length > 1) {
+        keys.handleKey({ key: d.key, modifiers: d.mod, isAutoRepeat: true })
+        compare(outcome(tab), d.does[0], tab + ", held")
+        keyClick(d.key, d.mod)
+        compare(outcome(tab), d.does[1], tab + ", second press")
+      }
+    })
+  }
+  function test_find_user_scope_unavailable_says_why() {
+    searched("Find", [pkgRow("foo-tool")])
+    pkg.userScope = { available: false, reason: "no Home Manager" }
+    goTo("foo-tool")
+    keyClick(Qt.Key_Return, Qt.ControlModifier)
+    compare(sent(), ""); compare(pkg.message, "no Home Manager")
+  }
+  function theList() { return walk(keys, function (o) { return String(o).indexOf("QQuickListView") === 0 })[0] }
+  function onRow(name) {
+    compare(pkg.rowAt(pkg.cursor).name, name)
+    compare(theList().currentIndex, pkg.cursor)
+    verify(theList().currentItem.modelData.name === name)
+  }
+  function test_find_keeps_the_selected_row_when_rows_arrive() {
+    searched("Find", [pkgRow("foo-b")])
+    goTo("foo-b")
+    pkg.runSearch(); pkg._searcher.deliver(answer([optRow("programs.foo.enable"), pkgRow("foo-a"), pkgRow("foo-b")]))
+    onRow("foo-b")
+    var more = foundState(); more.apps.unshift({ id: "food", label: "Food", enabled: false })
+    pkg.refresh(); pkg._reader.deliver(JSON.stringify(more))
+    onRow("foo-b")
+    keyClick(Qt.Key_Return)
+    compare(sent(), "pkg add --scope system foo-b")
+  }
+  function test_find_same_name_in_two_groups_is_two_rows() {
+    searched("Find", [optRow("foo", "user"), pkgRow("foo")])
+    pkg.cursor = pkg.count - 1
+    pkg.runSearch(); pkg._searcher.deliver(answer([optRow("foo"), optRow("foo", "user"), pkgRow("foo")]))
+    compare(pkg.rowAt(pkg.cursor).kind, "pkg")
+    pkg.cursor--
+    pkg.runSearch(); pkg._searcher.deliver(answer([optRow("foo", "user"), optRow("foo"), pkgRow("foo")]))
+    compare(pkg.rowAt(pkg.cursor).scope, "user")
+  }
+  function test_find_a_lost_row_leaves_nothing_to_act_on() {
+    var state = foundState(); state.services = []
+    searched("Find", [pkgRow("foo-b", ["broken"])], state)
+    goTo("foo-b")
+    keyClick(Qt.Key_Return); compare(pkg.armedAdd, "system:foo-b")
+    pkg.runSearch(); pkg._searcher.deliver(answer([]))
+    compare(pkg.armedAdd, ""); compare(pkg.message, ""); compare(pkg.count, 1)
+    keyClick(Qt.Key_Return); keyClick(Qt.Key_Space); keyClick(Qt.Key_Return, Qt.ControlModifier); keyClick(Qt.Key_Return, Qt.ShiftModifier)
+    compare(outcome("Find"), "nothing"); compare(hint(), "")
+    compare(theList().currentIndex, -1)
+    pkg.refresh(); pkg._reader.deliver(JSON.stringify(state))
+    keyClick(Qt.Key_Return); compare(outcome("Find"), "nothing", "a later answer selects nothing either")
+    keyClick(Qt.Key_Down); keyClick(Qt.Key_Return)
+    compare(sent(), "toggle app foo")
+  }
+  function test_find_a_failed_search_leaves_nothing_to_act_on() {
+    searched("Find", [pkgRow("foo-b")])
+    goTo("foo-b")
+    pkg.runSearch(); pkg._searcher.deliver(JSON.stringify({ ok: false, error: "Index unavailable" }))
+    keyClick(Qt.Key_Return); compare(outcome("Find"), "nothing")
+  }
+  // An answer from before a write or a refresh says what is no longer true.
+  function test_find_drops_an_answer_from_before_data() {
+    return [{ tag: "an option write", ask: () => pkg._optWriter.deliver(JSON.stringify({ ok: true })) },
+            { tag: "an options refresh", ask: () => { pkg.refreshOptions(); pkg._optionsRefresh.deliver(JSON.stringify({ ok: true, source: "flake" })) } },
+            { tag: "leaving and coming back", ask: () => { pkg.showTab("Options"); pkg.showTab("Find"); search.text = "foo"; pkg.runSearch() }, empties: true }]
+  }
+  function test_find_drops_an_answer_from_before(d) {
+    searched("Find", [pkgRow("foo-now")])
+    goTo("foo-now")
+    pkg.runSearch()
+    d.ask()
+    pkg._searcher.deliver(answer([pkgRow("foo-old")]))
+    verify(!pkg.results.some(r => r.name === "foo-old"), "the old answer is dropped")
+    if (!d.empties) onRow("foo-now")
+    verify(pkg._searcher.running, "and the question is asked again")
+    pkg._searcher.deliver(answer([pkgRow("foo-new"), pkgRow("foo-now")]))
+    compare(pkg.results.length, 2)
+    if (!d.empties) onRow("foo-now")
+  }
+
   function test_x_ctrl_return_acts_as_return_elsewhere() {
     fresh()
     keyClick(Qt.Key_Return, Qt.ControlModifier)
@@ -558,7 +689,7 @@ TestCase {
     pkg.state = {apps: [{id:"a",label:"A",note:longText()}], packages: Array.from({ length: 100 }, (_, i) => ({ attr: "pkg" + i }))}
     pkg.queued = 120
     var header = findChild(keys, "header")
-    for (var i = 0; i < 6; i++) keyClick(Qt.Key_Tab)
+    for (var i = 0; i < 6; i++) keyClick(Qt.Key_Tab)   // from Apps
     compare(pkg.tabName, "Queue")
     wait(0)
     verify(header.contentX + header.width >= header.contentWidth - 1)

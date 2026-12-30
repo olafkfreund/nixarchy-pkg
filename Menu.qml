@@ -324,12 +324,12 @@ Item {
             case Qt.Key_Backtab: pkg.setTab(pkg.tab - 1); event.accepted = true; return
             case Qt.Key_Return:
             case Qt.Key_Enter:
-              if (pkg.tabName === "Selection" && pkg.searching && (event.modifiers & Qt.ControlModifier)) {
+              if (pkg.packageRow() && (event.modifiers & Qt.ControlModifier)) {
                 pkg.addInUserScope(); event.accepted = true; return
               }
               // SHIFT is the variant, the way SHIFT+A is the variant of `a`
               // below. Straight to the model rather than through
-              // activateRow(), which detours tab 3 into the option form --
+              // activateRow(), which detours an option into the option form --
               // a channel key hung there would inherit that detour, and
               // addFromOtherChannel refuses every tab but the search list
               // anyway. A letter could not do this job at all: the single
@@ -614,7 +614,7 @@ Item {
   function activateRow() {
     var row = pkg.rowAt(pkg.cursor)
     if (!row) return
-    if (pkg.tabName === "Options") {
+    if (pkg.viewOf(row) === "Options") {
       if (row.scope === "user" && !pkg.userScope.available) {
         pkg.reportError(pkg.userScope.reason)
         return

@@ -33,7 +33,7 @@ Singleton {
   readonly property string script:
     Qt.resolvedUrl("bin/nixarchy-pkg").toString().replace(/^file:\/\//, "")
 
-  readonly property var tabs: ["Apps", "Services", "Selection", "Options", "Drafts", "Flakes", "Queue"]
+  readonly property var tabs: ["Find", "Apps", "Services", "Selection", "Options", "Drafts", "Flakes", "Queue"]
   property int tab: 0
   // The number a tab label carries, or "" for none. Same rule as the bar badge.
   function tabCount(i) {
@@ -190,11 +190,44 @@ Singleton {
   // what is already known rather than asking the index -- instant, and it
   // keeps the enabled state that a search row would not carry.
   readonly property bool searching: query.trim().length > 0
-  readonly property bool indexTab: tabName === "Selection" || tabName === "Options"
+  readonly property bool indexTab: tabName === "Find" || tabName === "Selection" || tabName === "Options"
+  // Tabs whose search answers go stale when an option is written.
+  readonly property bool asksOptions: tabName === "Find" || tabName === "Options"
   readonly property bool flakeTab: tabName === "Flakes"
   readonly property bool queueTab: tabName === "Queue"
 
+  // A Find row carries the tab it comes from, and everything about it is
+  // decided as on that tab. Any other row belongs to the tab showing it.
+  function viewOf(row) { return row && row.view || tabName }
+
+  // Every way to get what was typed, best first: a fixed order, not a rank.
+  // An app joins the list when one of its packages matched, and only such an
+  // app is recommended: the index links no services or options.
+  function findRows() {
+    if (!searching) return []
+    const linked = new Set(results.map(appOf)), apps = state.apps || [], named = new Set(filtered(apps))
+    const as = (view, section, list) => list.map(r => Object.assign({}, r, { view: view, section: section }))
+    return as("Apps", "Apps", [...named].concat(apps.filter(a => linked.has(a.id) && !named.has(a)))
+                .filter(a => a.settings !== true)
+                .map(a => linked.has(a.id) ? Object.assign({}, a, { recommended: true }) : a))
+      .concat(as("Services", "Services", filtered(state.services || []).filter(s => s.settings !== true)),
+              as("Options", "Options", results.filter(r => r.kind === "opt")),
+              as("Selection", "Packages", results.filter(r => r.kind === "pkg")))
+  }
+
+  // Rows that change under the same query on Find: the selected row stays
+  // selected wherever it lands. If it is gone nothing is, so the next RETURN
+  // cannot act on whatever took its place.
+  function changeRows(change) {
+    if (tabName !== "Find" || !searching) { change(); return }
+    const key = r => [viewOf(r), r.scope || "", r.id || r.name].join("\t")
+    const row = rowAt(cursor), had = row ? key(row) : "", none = cursor < 0
+    change()
+    cursor = had !== "" ? rows().findIndex(r => key(r) === had) : none ? -1 : 0
+  }
+
   function rows() {
+    if (tabName === "Find") return findRows()
     if (indexTab && searching) return results
     switch (tabName) {
       case "Apps": return catalogueRows(state.apps || [], "apps.nix")
@@ -644,7 +677,7 @@ Singleton {
         if (data === null || typeof data !== "object")
           data = { ok: false, error: "could not read the adapter" }
         root._absorbOptions(data, true)
-        if (data.ok === true && root.tabName === "Options" && root.searching) root.runSearch()
+        if (data.ok === true && root.asksOptions && root.searching) root.runSearch()
         root._optionsAbsorbed = true
         root._optionsRerun()
       }
@@ -673,12 +706,12 @@ Singleton {
       return
     }
     if (data.rows !== undefined) {
-      if (root.armedChannel !== "" && (!data.rows[0] || data.rows[0].name !== root.armedChannel))
+      if (root.armedChannel !== "" && (root.tabName === "Find" || !data.rows[0] || data.rows[0].name !== root.armedChannel))
         root.disarmChannel()
       if (root.armedAdd !== "") root.disarmChannel()
-      root.results = data.rows
+      root.changeRows(() => { root.results = data.rows })
       root._absorbOptions(data.options)
-      root.cursor = 0
+      if (root.tabName !== "Find") root.cursor = 0
       return
     }
     // A state object, from `state` or from any writer -- recognised by
@@ -710,7 +743,7 @@ Singleton {
       if (isWrite) root.refresh()
       return
     }
-    root.state = data
+    root.changeRows(() => { root.state = data })
     root._absorbOptions(data.optionsInfo)
     root._optionsAutoRefresh()
     if (data.message) root.message = String(data.message)
@@ -800,8 +833,8 @@ Singleton {
   function refresh() {
     refreshPending()
     // A write changes what an option row says (set, current), so a search
-    // on the Options tab is asked again rather than left showing the past.
-    if (tabName === "Options" && searching) runSearch()
+    // on Find or Options is asked again rather than left showing the past.
+    if (asksOptions && searching) runSearch()
     if (_reader.running || !_readerAbsorbed) { _readerAgain = true; return }
     _readerAbsorbed = false
     _reader.command = [script, "state"]
@@ -913,16 +946,19 @@ Singleton {
     searchLoading = results.length === 0
     searchError = ""
     // `--` last, so a query starting with a dash is a query (#30).
-    _searcher.command = [script, "search",
-                         "--kind", tabName === "Selection" ? "pkg" : "opt",
-                         "--limit", "60", "--", query.trim()]
+    _searcher.command = [script, "search"].concat(
+      tabName === "Find" ? ["--per-kind", "20"]
+        : ["--kind", tabName === "Selection" ? "pkg" : "opt", "--limit", "60"],
+      ["--", query.trim()])
     _searcher.running = true
   }
 
   function _settleSearch(text) {
     if (_searchAbsorbed) return
     _searchAbsorbed = true
-    if (_searchRunGeneration === _searchGeneration) {
+    // Asked again since: on Find an answer from before a write is dropped, so
+    // it cannot move or replace rows that are about to be right.
+    if (_searchRunGeneration === _searchGeneration && !(_searchAgain && tabName === "Find")) {
       var data = null
       try { data = JSON.parse(text) } catch (e) {}
       searchLoading = false
@@ -930,7 +966,7 @@ Singleton {
         _absorb(text, false)
       } else {
         disarmChannel()
-        results = []
+        changeRows(() => { results = [] })
         searchError = String(data && data.error || "could not read search results")
       }
     }
@@ -959,14 +995,14 @@ Singleton {
   function activate() {
     var row = rowAt(cursor)
     // Before disarm(), which would forget the first press.
-    if (tabName === "Selection" && searching && row) { addPackage(row, "system"); return }
+    if (packageRow()) { addPackage(row, "system"); return }
     disarm()
     if (!row) return
     if (row.scope === "user" && !userScope.available) {
       reportError(userScope.reason)
       return
     }
-    if (indexTab && searching) return
+    if (viewOf(row) === "Options" && searching) return
     // A `.settings` row is not an app and has no enable to flip: it is the
     // attrset that configures one, and nixarchy-app-enable rightly refuses
     // it ("'firefox.settings' is not an app id"). Sending it anyway put
@@ -978,7 +1014,7 @@ Singleton {
         + " \u2014 edit it in " + (root.state.files ? root.state.files.apps : "apps.nix")
       return
     }
-    switch (tabName) {
+    switch (viewOf(row)) {
       case "Apps": write(["toggle", "app", row.id]); break
       case "Services": write(["toggle", "service", row.id]); break
       case "Selection": write(["pkg", "remove", "--scope", row.scope || "system", row.attr]); break
@@ -1000,9 +1036,14 @@ Singleton {
     }
   }
 
+  // The nixpkgs search row under the cursor, or null.
+  function packageRow() {
+    const row = rowAt(cursor)
+    return row && searching && viewOf(row) === "Selection" ? row : null
+  }
+
   function addInUserScope() {
-    if (tabName !== "Selection" || !searching) return
-    var row = rowAt(cursor)
+    var row = packageRow()
     if (!row) return
     if (!userScope.available) { reportError(userScope.reason); return }
     addPackage(row, "user")
@@ -1084,8 +1125,7 @@ Singleton {
   // -- so for this request there is no evidence, and borrowing the
   // default channel's would be a confident lie.
   function addFromOtherChannel() {
-    if (tabName !== "Selection" || !searching) return
-    var row = rowAt(cursor)
+    var row = packageRow()
     if (!row) return
     if (appOf(row) !== "") { addPackage(row, "other"); return }
     if (armedAdd !== "") disarm()

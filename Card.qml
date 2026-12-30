@@ -39,9 +39,8 @@ Item {
     // Only while someone can see it: the Card outlives a closed menu.
     running: root.waiting && !Style.reduceMotion && Boolean(root.Window.window && root.Window.window.visible)
   }
-  readonly property bool catalogue: Boolean(model && (model.tabName === "Apps" || model.tabName === "Services"))
-  // Apps and Services rows carry an icon; the other tabs don't.
-  readonly property bool showIcons: catalogue
+  // An Apps or Services row, there or on Find. They carry an icon; others don't.
+  function inCatalogue(row) { return ["Apps", "Services"].includes(model.viewOf(row)) }
 
   // Queue rows say how much they matter: a conflict or a failed check is
   // urgent, other check results stand out, notes recede.
@@ -62,7 +61,8 @@ Item {
   // Only Selection rows carry a channel, so no other tab's rows change (#71).
   // The catalogue says unfree at the start of a note; an index row has a flag.
   function tagsOf(row) {
-    return (/^unfree\b/.test(row.note || "") ? ["unfree"] : [])
+    return (row.recommended ? ["recommended"] : [])
+      .concat(/^unfree\b/.test(row.note || "") ? ["unfree"] : [])
       .concat((row.flags || []).map(f => f.indexOf("curated:") === 0 ? "in Apps" : f))
       .concat(row.channel ? [row.channel] : [])
       .concat(row.scope === "user" ? ["user"] : [])
@@ -72,7 +72,7 @@ Item {
   function plain(text) { return String(text || "").replace(/\{[a-z]+\}`([^`]*)`/g, "$1") }
 
   // A search row knows nothing of the selection, so it is looked up here.
-  readonly property var selectedNames: new Set((packageSearch && model.state && model.state.packages || []).map(p => p.attr))
+  readonly property var selectedNames: new Set((model && model.searching && model.state && model.state.packages || []).map(p => p.attr))
 
   // What the keys do on the current row, following the guards in the model
   // and Menu.qml. RETURN works from the search field too; SPACE and letters
@@ -87,7 +87,7 @@ Item {
     const checks = m.queueTab && !m.checkRunning && !m.applying ? list("C Check   Shift+C Dry run") : ""
     if (!r) return typed || checks
     if (r.scope === "user" && !m.userScope.available) return ""
-    switch (m.tabName) {
+    switch (m.viewOf(r)) {
       case "Apps":
       case "Services": return r.settings === true ? "" : r.enabled ? "Return Turn off" : "Return Turn on"
       case "Selection": {
@@ -126,7 +126,7 @@ Item {
     if (typeof r.preview === "string")
       return plain(r.preview).split("\n")
               .filter(l => !l.trim().startsWith("ctrl-")).join("\n")
-    if (root.catalogue) {
+    if (root.model && inCatalogue(r)) {
       // Groups, blank line between: a missing field must not leave a gap.
       // The catalogue's label already ends "(Category)"; don't say it twice.
       const cat = r.category && (r.label || "").indexOf("(" + r.category + ")") < 0 ? r.category : ""
@@ -138,7 +138,7 @@ Item {
   }
   readonly property bool showPreview: previewText.length > 0 && width >= Style.space(760)
   readonly property string detailText: previewText || (currentRow && currentRow.detail ? String(currentRow.detail) : "")
-  readonly property bool packageSearch: Boolean(model && model.tabName === "Selection" && model.searching)
+  readonly property bool packageSearch: Boolean(model && model.searching && model.viewOf(currentRow) === "Selection")
   readonly property string scopeStatus: {
     if (!packageSearch || !model.userScope) return ""
     const scope = model.userScope.available ? (model.userScope.note || "")
@@ -303,9 +303,9 @@ Item {
     preferredHighlightEnd: height * 0.75
     highlightRangeMode: ListView.ApplyRange
 
-    // Category headers on Apps and Services. A section takes no model index,
+    // Category headers on Apps and Services, the kind of row on Find. A section takes no model index,
     // so cursor, rowAt and count are unaffected.
-    section.property: root.catalogue ? "section" : ""
+    section.property: root.model && ["Find", "Apps", "Services"].includes(root.model.tabName) ? "section" : ""
     section.delegate: Text {
       required property string section
       width: ListView.view ? ListView.view.width : 0
@@ -324,7 +324,8 @@ Item {
       required property int index
       required property var modelData
       readonly property bool current: index === list.currentIndex
-      readonly property bool inSelection: root.packageSearch && root.selectedNames.has(modelData.name)
+      readonly property bool inSelection: root.model.searching && root.model.viewOf(modelData) === "Selection"
+                                          && root.selectedNames.has(modelData.name)
 
       width: list.width
       height: root.rowHeight
@@ -377,7 +378,7 @@ Item {
         // rows don't shift as icons arrive.
         Image {
           id: icon
-          visible: root.showIcons
+          visible: root.inCatalogue(modelData)
           anchors.verticalCenter: parent.verticalCenter
           width: Style.font.heading
           height: Style.font.heading
@@ -385,7 +386,7 @@ Item {
           // iconPath(_, true) is "" for a missing icon. image://icon/ draws a
           // checkerboard instead, reports it Ready, and logs a warning per row.
           // A .settings row is not an app, so it never has one.
-          source: root.showIcons && modelData.id && !modelData.settings
+          source: visible && modelData.id && !modelData.settings
                   ? Quickshell.iconPath(modelData.id, true) : ""
           opacity: status === Image.Ready ? 1 : 0
           asynchronous: true
@@ -436,7 +437,7 @@ Item {
             Rectangle {
               required property string modelData
               readonly property color tone: (modelData === "broken" || modelData === "insecure") ? Commons.Color.urgent
-                                          : (modelData === "unfree" || modelData === "in Apps" || modelData === "other") ? Commons.Color.accent
+                                          : (modelData === "unfree" || modelData === "in Apps" || modelData === "recommended" || modelData === "other") ? Commons.Color.accent
                                           : root.dim
               anchors.verticalCenter: parent.verticalCenter
               color: Qt.rgba(tone.r, tone.g, tone.b, 0.15)
@@ -638,6 +639,26 @@ Item {
         font.pixelSize: Style.font.title
         color: root.model && root.model.messageUrgent ? Commons.Color.urgent : root.fg
       }
+    }
+
+    // Find still lists apps and services when the rest is late or failed.
+    // With no rows at all the empty list says it instead.
+    Text {
+      objectName: "missingLine"
+      x: Style.space(10)
+      width: parent.width - Style.space(20)
+      visible: text.length > 0
+      text: {
+        const m = root.model
+        if (!m || m.tabName !== "Find" || !m.searching || list.count === 0) return ""
+        return m.searchLoading ? "Searching options and packages\u2026"
+             : m.searchError ? "Options and packages are missing: " + m.searchError : ""
+      }
+      textFormat: Text.PlainText
+      wrapMode: Text.Wrap
+      font.family: root.fontFamily
+      font.pixelSize: Style.font.title
+      color: root.model && root.model.searchError ? Commons.Color.urgent : root.dim
     }
 
     Text {

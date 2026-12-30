@@ -431,6 +431,35 @@ TestCase {
     compare(m._reader.running, true, "without disturbing the read in flight")
   }
 
+  // ---- Find (#128) ----------------------------------------------------
+  function findRows(query, results) {
+    m.showTab("Find"); m.setQuery(query)
+    m.state = { apps: [{ id: "chromium", label: "Chromium (Browser)" }, { id: "chrome", label: "Chrome (Browser)" },
+                       { id: "chrome.settings", label: "chrome.settings", settings: true }, { id: "vlc", label: "VLC (Media)" }],
+                services: [{ id: "chrome-remote", label: "chrome-remote" }] }
+    m.results = results
+    return m.rows()
+  }
+  function test_find_groups_in_a_fixed_order() {
+    var rows = findRows("chrome", [{ kind: "pkg", name: "chromedriver" }, { kind: "opt", name: "programs.chrome.enable" }])
+    compare(rows.map(r => r.section + ":" + (r.id || r.name)),
+            ["Apps:chrome", "Services:chrome-remote", "Options:programs.chrome.enable", "Packages:chromedriver"])
+    compare(rows.map(r => m.viewOf(r)), ["Apps", "Services", "Options", "Selection"])
+  }
+  function test_find_recommends_the_app_of_a_package() {
+    var rows = findRows("video", [{ kind: "pkg", name: "vlc", flags: ["curated:vlc"] }, { kind: "pkg", name: "vlc-bin", flags: ["curated:vlc"] },
+                                  { kind: "pkg", name: "gone", flags: ["curated:gone"] }])
+    compare(rows.map(r => r.id || r.name), ["vlc", "vlc", "vlc-bin", "gone"], "added once, though its name does not match")
+    compare(rows.map(r => r.recommended === true), [true, false, false, false])
+    rows = findRows("chrom", [{ kind: "pkg", name: "google-chrome", flags: ["curated:chrome"] }])
+    compare(rows.map(r => (r.id || r.name) + (r.recommended ? "*" : "")), ["chromium", "chrome*", "chrome-remote", "google-chrome"])
+  }
+  function test_find_is_empty_until_something_is_typed() { compare(findRows("", []).length, 0) }
+  function test_find_asks_for_both_kinds_at_once() {
+    findRows("git", []); m.runSearch()
+    compare(m._searcher.command.slice(1), ["search", "--per-kind", "20", "--", "git"])
+  }
+
   function test_refresh_reruns_an_option_search() {
     m.showTab("Options")
     m.setQuery("mtr")
@@ -692,23 +721,23 @@ TestCase {
 
   function test_tab_counts() {
     m.state = { packages: [{}, {}] }
-    compare(m.tabCount(2), "2")
+    compare(m.tabCount(3), "2")
     m.showTab("Selection"); m.query = "x"
     m.results = [{}, {}, {}, {}, {}]
-    compare(m.tabCount(2), "2", "a search does not change the selection's count")
+    compare(m.tabCount(3), "2", "a search does not change the selection's count")
     m.query = ""
     m.state = { packages: [] }
-    compare(m.tabCount(2), "0")
+    compare(m.tabCount(3), "0")
     m.state = {}
-    compare(m.tabCount(2), "")
+    compare(m.tabCount(3), "")
     m.queued = 3
-    compare(m.tabCount(6), "3")
+    compare(m.tabCount(7), "3")
     m.queued = 0
-    compare(m.tabCount(6), "")
+    compare(m.tabCount(7), "")
     m.queued = -1; m.queueError = ""
-    compare(m.tabCount(6), "")
+    compare(m.tabCount(7), "")
     m.queueError = "boom"
-    compare(m.tabCount(6), "?")
+    compare(m.tabCount(7), "?")
     compare(m.tabCount(0), "")
     compare(m.tabCount(4), "")
     m.results = []
