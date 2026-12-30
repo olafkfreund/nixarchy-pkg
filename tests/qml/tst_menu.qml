@@ -60,9 +60,11 @@ TestCase {
     menu.open("{}")
     wait(30)
   }
+  // Most cases are about a list, so they start on Apps; the menu opens on Find.
   function fresh() {
     resetModel()
     openView()
+    pkg.showTab("Apps"); wait(30)
     pkg._reader.deliver(JSON.stringify({ok:true, apps:[{id:"a",label:"A",kind:"app",enabled:false},{id:"b",label:"B",kind:"app",enabled:false},{id:"c",label:"C",kind:"app",enabled:false}],services:[],packages:[],options:[],drafts:[]}))
   }
   function cleanup() {
@@ -242,9 +244,9 @@ TestCase {
     menu.keysOpen = true; pkg.detailText = "detail"
     compare(pkg.tabName, "Apps"); compare(pkg.query, "x")
     menu.open("{}"); wait(30)
-    compare(pkg.tabName, "Apps"); compare(search.text, ""); compare(pkg.query, "")
+    compare(pkg.tabName, "Find"); compare(search.text, ""); compare(pkg.query, "")
     compare(menu.keysOpen, false); compare(pkg.detailText, "")
-    verify(keys.activeFocus); verify(!search.activeFocus)
+    verify(search.activeFocus)
 
     menu.close()
     pkg.setQuery("orphan")
@@ -255,7 +257,7 @@ TestCase {
     menu.close()
     pkg.showTab("Services"); compare(pkg.tabName, "Services")
     menu.open("{}"); wait(30)
-    compare(pkg.tabName, "Apps")
+    compare(pkg.tabName, "Find")
   }
   function test_s2_message_is_per_view_but_a_late_result_survives_unload() {
     fresh()
@@ -474,6 +476,49 @@ TestCase {
     } finally { pkg.indexStale = false; pkg._reindexer.running = false; pkg.reindexing = false }
   }
   // ---- Find (#128) ----------------------------------------------------
+  function test_opens_on_find_ready_to_type() {
+    resetModel(); openView()
+    compare(pkg.tab, 0); compare(pkg.tabName, "Find"); verify(search.activeFocus)
+    verify(findChild(keys, "emptyHint").text.startsWith("Type what you want"))
+    keyClick(Qt.Key_A); keyClick(Qt.Key_Question); keyClick(Qt.Key_L)
+    compare(search.text, "a?l"); compare(pkg.armingState, ""); compare(pkg.tabName, "Find")
+    keyClick(Qt.Key_Escape)
+    compare(search.text, ""); verify(search.activeFocus, "ready for the next search"); verify(menu.opened)
+    keyClick(Qt.Key_Down)
+    compare(pkg.tabName, "Find"); verify(!search.activeFocus)
+    keyClick(Qt.Key_Question); verify(menu.keysOpen); keyClick(Qt.Key_X)
+    keyClick(Qt.Key_A); compare(pkg.armingState, "reading")
+    keyClick(Qt.Key_Slash); verify(search.activeFocus)
+    keyClick(Qt.Key_Tab); compare(pkg.tabName, "Apps"); verify(!search.activeFocus)
+    keyClick(Qt.Key_Backtab); compare(pkg.tabName, "Find"); wait(30); verify(search.activeFocus)
+    keyClick(Qt.Key_Escape); verify(!menu.opened)
+  }
+  function test_find_stale_index_line_names_working_keys() {
+    searched("Find", [pkgRow("foo-b")])
+    goTo("foo-b"); search.forceActiveFocus()
+    pkg.indexStale = true
+    try {
+      var line = findChild(keys, "scopeStatus")
+      verify(line.text.includes("Down, then R rebuilds it"), line.text)
+      keyClick(Qt.Key_Down); keyClick(Qt.Key_R)
+      verify(pkg.reindexing)
+    } finally { pkg.indexStale = false; pkg._reindexer.running = false; pkg.reindexing = false }
+  }
+  function test_a_long_flake_note_is_cut_and_f2_shows_it_all() {
+    width = 600
+    fresh(); pkg.showTab("Flakes"); wait(30)
+    pkg.state = { flakeDir: "/etc/nixos", flakeFound: false }
+    menu.focusList(); keyClick(Qt.Key_Down); wait(30)
+    var item = theList().currentItem, name = findChild(item, "rowName")
+    verify(name.truncated)
+    verify(name.mapToItem(item, name.width, 0).x <= item.width, "ends inside the row")
+    keyClick(Qt.Key_F2)
+    compare(pkg.detailText, pkg.rowAt(1).label)
+    keyClick(Qt.Key_Escape)
+    pkg.state = { flakeDir: "/f", flakeFound: true }
+    wait(30)
+    verify(!findChild(keys, "detailsAction").visible, "a short line needs no details")
+  }
   function foundState() {
     return { ok: true, channel: "stable", services: [{ id: "foosvc", label: "foosvc", enabled: true }],
              apps: [{ id: "foo", label: "Foo (Browser)", enabled: false }, { id: "chrome", label: "Chrome (Browser)", enabled: false }],

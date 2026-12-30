@@ -1058,6 +1058,25 @@ TestCase {
     fakeModel.cursor = 1; compare(card.previewText, "OPTION git"); compare(scope.text, "")
     fakeModel.cursor = 2; compare(card.previewText, "PACKAGE git"); verify(scope.text.includes("Home Manager part is missing"))
   }
+  function test_footer_names_the_keys_of_whoever_has_the_keyboard() {
+    var h = byName(card, "hints")
+    fakeModel.tabName = "Find"
+    compare(h.text, "? keys   a apply   esc close")
+    card.typing = true
+    compare(h.text, "\u2193 list   tab next   esc close")
+    fakeModel.query = "g"
+    compare(h.text, "\u2193 list   tab next   esc clear")
+    fakeModel.naming = true
+    compare(h.text, "\u2193 list   tab next   esc back")
+  }
+  function test_empty_find_says_what_to_type() {
+    useRows([], "Find")
+    var hint = byName(card, "emptyHint")
+    tryCompare(hint, "visible", true)
+    verify(["bluetooth", "Apps and Services", "Options", "Packages"].every(w => hint.text.includes(w)), hint.text)
+    fakeModel.query = "zzz"
+    verify(hint.text.startsWith("nothing matches"))
+  }
   function test_find_says_what_is_missing() {
     fakeModel.query = "g"
     useRows([{ view: "Apps", section: "Apps", id: "git", label: "Git", enabled: false }], "Find")

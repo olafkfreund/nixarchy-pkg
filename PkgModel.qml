@@ -193,6 +193,8 @@ Singleton {
   readonly property bool indexTab: tabName === "Find" || tabName === "Selection" || tabName === "Options"
   // Tabs whose search answers go stale when an option is written.
   readonly property bool asksOptions: tabName === "Find" || tabName === "Options"
+  // Tabs you type into: the field has the keyboard on arrival.
+  readonly property bool typedTab: tabName === "Find" || tabName === "Flakes"
   readonly property bool flakeTab: tabName === "Flakes"
   readonly property bool queueTab: tabName === "Queue"
 

@@ -137,7 +137,9 @@ Item {
     return ""
   }
   readonly property bool showPreview: previewText.length > 0 && width >= Style.space(760)
+  // A line too long for its row, a flake note mostly, is shown whole there too.
   readonly property string detailText: previewText || (currentRow && currentRow.detail ? String(currentRow.detail) : "")
+    || (list.currentItem && list.currentItem.cutText || "")
   readonly property bool packageSearch: Boolean(model && model.searching && model.viewOf(currentRow) === "Selection")
   readonly property string scopeStatus: {
     if (!packageSearch || !model.userScope) return ""
@@ -145,7 +147,7 @@ Item {
       : "User scope unavailable: " + model.userScope.reason
     // With no index at all there are no results to be wrong about.
     const stale = model.indexStale && !(model.index && model.index.status === "missing")
-      ? "Warnings may be missing: the search index is old. " + (typing ? "Esc, then R" : "R") + " rebuilds it." : ""
+      ? "Warnings may be missing: the search index is old. " + (!typing ? "R" : model.tabName === "Find" ? "Down, then R" : "Esc, then R") + " rebuilds it." : ""
     return [stale, scope].filter(t => t).join("\n")
   }
 
@@ -324,6 +326,7 @@ Item {
       required property int index
       required property var modelData
       readonly property bool current: index === list.currentIndex
+      readonly property string cutText: name.truncated ? name.text : ""
       readonly property bool inSelection: root.model.searching && root.model.viewOf(modelData) === "Selection"
                                           && root.selectedNames.has(modelData.name)
 
@@ -394,6 +397,7 @@ Item {
 
         Text {
           id: name
+          objectName: "rowName"
           anchors.verticalCenter: parent.verticalCenter
           // 42% is the name column, sized so a description can sit beside
           // it. A flake row has no second column -- it is one sentence,
@@ -402,7 +406,7 @@ Item {
           // the width it needs.
           width: modelData.kind !== undefined
                  && !(modelData.kind === "declared" && modelData.mine === false)
-                 ? Math.min(implicitWidth, parent.width)
+                 ? Math.min(implicitWidth, parent.width - Style.font.heading - Style.space(10))
                  : Math.min(implicitWidth, parent.width * 0.42)
           elide: Text.ElideRight
           text: modelData.text || modelData.label || modelData.name || modelData.attr
@@ -516,6 +520,9 @@ Item {
           // and the tab that needs saying most would be the one not saying
           // it. Flakes is handled above, ahead of `searching`, for the same
           // reason with a different shadow.
+          : root.model.tabName === "Find" ? "Type what you want, for example firefox, bluetooth or steam.\n\n"
+              + "Apps and Services: set up properly for you. Choose these first.\n"
+              + "Options: one NixOS setting.\nPackages: just the program."
           : root.model.tabName === "Selection" ? "no packages in your nixarchy selection yet \u2014 / to search nixpkgs"
           : root.model.tabName === "Options" ? "type to search NixOS options"
           : root.model.indexTab ? "type to search nixpkgs"
@@ -827,7 +834,8 @@ Item {
         width: Math.min(implicitWidth, parent.width * 0.34)
         horizontalAlignment: Text.AlignRight
         wrapMode: Text.Wrap
-        text: root.model && (root.model.busy || root.model.reindexing) ? "working\u2026" : "? keys   a apply   esc close"
+        text: root.model && (root.model.busy || root.model.reindexing) ? "working\u2026" : !root.typing ? "? keys   a apply   esc close"
+              : "\u2193 list   tab next   " + (root.model && root.model.naming ? "esc back" : root.model && root.model.query ? "esc clear" : "esc close")
         textFormat: Text.PlainText
         font.family: root.fontFamily
         font.pixelSize: Style.font.title
