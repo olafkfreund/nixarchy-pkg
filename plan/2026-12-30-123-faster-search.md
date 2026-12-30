@@ -88,16 +88,24 @@ None yet.
 
 - 1 red: `bash tests/adapter.sh` → FAIL search compares bytes; FAIL capitals come first among ties; FAIL and not in the other case
 - 1: `bash tests/adapter.sh` → all three pass
-- 2 red: `bash tests/adapter.sh` → FAIL for all four lookup counts
-- 2: `bash tests/adapter.sh` → all four pass
+- 2 red: `bash tests/adapter.sh` → FAIL for all four lookup counts; the fifth was added after review
+- 2: `bash tests/adapter.sh` → all five pass
 - O1: ten alternating runs, old (approval commit) and new, on the index the plan's table used → `firefox` 1.00 s to 0.42 s, `name1` 1.37 s to 0.55 s
 - O1, denser index: five alternating runs where about 30,000 rows match → 0.92 s to 0.48 s and 0.93 s to 0.48 s, which is just over half
 - O2: `search --limit 200000` with old and new on the denser index → equal rows and equal match and length order for all five queries, 9,164 to 126,279 rows each. On the plan's index three of the five queries match nothing, so it could not prove this
 - O3: `bash tests/adapter.sh` → 1 lookup for `search`, `state` and a missing cache; `state` 0.35 s to 0.28 s
-- All: `bash tests/adapter.sh` on this machine in six parallel parts → 1055 pass, none lost, only the known home_decide drift fails
+- All: `bash tests/adapter.sh` on this machine in six parallel parts → 1056 pass, none lost, only the known home_decide drift fails
 - All: `nix flake check`, `omarchy plugin validate` → exit 0
 
-How it was measured: LANG=en_GB.UTF-8, LC_ALL unset, load about 20. Both indexes have 114,166 package and 22,834 option rows, with an options cache holding the same number of option rows. The denser one builds names from one to four of 31 words, among them firefox, git, lib and python, and six-word descriptions, with random seed 123.
+How it was measured: LANG=en_GB.UTF-8, LC_ALL unset, load about 20. Both indexes have 114,166 package and 22,834 option rows. The options cache holds the same number of option rows with `system` as sixth field, in `rows.tsv`; its `meta.json` names this flake, host and user, with Home Manager on and a stamp that does not match.
+
+The index the plan's table used comes from this command, which reproduces it byte for byte (`firefox` matches nothing, `name1` matches 48,111 rows):
+
+```bash
+awk 'BEGIN { for (i = 0; i < 137000; i++) printf "%s\tpkgset%d.name%d\tA program that does thing number %d for people\t\tNIXPKGS pkg%d\\nversion:  1.%d\\nlonger text about this package to fill the row\t1.%d\n", (i % 6 ? "pkg" : "opt"), i % 400, i, i, i, i % 90, i % 90 }' >index.tsv
+```
+
+The denser one builds names from one to four of 31 words, among them firefox, git, lib and python, and six-word descriptions, with random seed 123.
 
 ## Review triage
 
@@ -107,3 +115,6 @@ How it was measured: LANG=en_GB.UTF-8, LC_ALL unset, load about 20. Both indexes
 - codex-plan r1 F3 "one command" promises more than the change delivers => fixed (plan/2026-12-30-123-faster-search.md)
 - codex-plan r1 F4 the lookup count can pass on today's code => fixed (plan/2026-12-30-123-faster-search.md)
 - codex-plan r1 F5 a refresh during a command is not covered => fixed (plan/2026-12-30-123-faster-search.md)
+- codex-diff r1: 2 findings
+- codex-diff r1 F1 the recipe of the first benchmark index is missing => fixed (plan/2026-12-30-123-faster-search.md)
+- codex-diff r1 F2 the missing-cache lookup is tested for state only => fixed (tests/adapter.sh)

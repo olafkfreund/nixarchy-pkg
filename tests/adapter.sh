@@ -2829,7 +2829,8 @@ check "search looks up the options cache once" test "$(lookups search hm)" = 1
 check "state looks up the options cache once"  test "$(lookups state)" = 1
 check "a flag from the environment does not stop the lookup" test "$(OPT_RESOLVED=true lookups state)" = 1
 mv "$OC/options" "$OC/options.away"
-check "a missing cache is looked up once too"  test "$(lookups state)" = 1
+check "state looks up a missing cache once"    test "$(lookups state)" = 1
+check "search looks up a missing cache once"   test "$(lookups search hm)" = 1
 mv "$OC/options.away" "$OC/options"; rm -r "$REC"
 out=$(scope62 pkg add --scope user git)
 check "stub package writer receives --home" jq -e '.ok and (.packages | any(.attr == "git" and .scope == "user"))' <<<"$out"
