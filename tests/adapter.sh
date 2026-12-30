@@ -8,7 +8,12 @@ set -euo pipefail
 
 HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 readonly ADAPTER="${ADAPTER_OVERRIDE:-$HERE/bin/nixarchy-pkg}"
-readonly TEMPLATES=/etc/nixarchy
+# The installed catalogue, or a copy of its templates on any other machine.
+# The copy brings no writers, so the checks that need one are skipped there.
+TEMPLATES=/etc/nixarchy HAVE_WRITERS=true
+[ -d "$TEMPLATES" ] || { TEMPLATES=$HERE/tests/fixtures/templates HAVE_WRITERS=false
+  echo "note: no /etc/nixarchy; using the template fixtures, without nixarchy's writers"; }
+readonly TEMPLATES HAVE_WRITERS
 
 fails=0
 pass() { printf '  ok   %s\n' "$1"; }
@@ -18,6 +23,9 @@ check() {
   local what=$1; shift
   if "$@" >/dev/null 2>&1; then pass "$what"; else fail "$what"; fi
 }
+
+# A check that needs one of nixarchy's own writers.
+wcheck() { if $HAVE_WRITERS; then check "$@"; else printf '  skip %s (needs a nixarchy writer)\n' "$1"; fi; }
 
 # `check "..." ! grep ...` does not work: check runs "$@", so the `!` is
 # looked up as a command and is not one. A function can be, so negation gets
@@ -92,35 +100,19 @@ pick_service() {
 # bash exports it for the duration of the function call.
 ctoggle() { HOME="$THOME" setsid -w "$ADAPTER" toggle "$@" </dev/null; }
 
-# The catalogue sections build from this machine's own templates, so they
-# only run on a nixarchy box. The rest -- flake, search, apply, the mode and
-# symlink checks, and the source-shape greps -- build their own fixtures or
-# stub the writer, so they run anywhere. In CI they are the only protection
-# the adapter has on a pull request (#44).
-#
-# The bodies below are NOT re-indented inside their guards, deliberately:
-# bash does not care, and it keeps this diff to the guard lines instead of a
-# 350-line reformat that would bury what actually changed.
-HAVE_CATALOGUE=true
-[ -d "$TEMPLATES" ] || { HAVE_CATALOGUE=false
-  echo "note: $TEMPLATES not present; catalogue sections will be skipped"; }
-
 # The ids the catalogue cases toggle, chosen from this catalogue, never
 # named here: a named one (brave) vanished from the catalogue and took
 # eleven checks with it (#68).
 APP="" SVC="" CAN_TOGGLE=false
-if $HAVE_CATALOGUE; then
-  probe=$(fresh_config)
-  APP=$(pick_app "$probe/nixarchy/apps.nix")
-  SVC=$(pick_service "$probe/nixarchy/services.nix")
-  rm -rf "$probe"
-  echo "note: catalogue cases use app '${APP:-none}', service '${SVC:-none}'; never toggled:$GATED_SERVICES"
-  CAN_TOGGLE=true
-  [ -n "$APP" ] || { fail "no app row the tests can round-trip (every row is a settings row, on by default, or not in the '# <id>.enable = true;  #@ <id>' shape)"; CAN_TOGGLE=false; }
-  [ -n "$SVC" ] || { fail "no service row the tests can round-trip (every row is gated, or not in the '# <option> = true;  #@ <id>' shape)"; CAN_TOGGLE=false; }
-fi
+probe=$(fresh_config)
+APP=$(pick_app "$probe/nixarchy/apps.nix")
+SVC=$(pick_service "$probe/nixarchy/services.nix")
+rm -rf "$probe"
+echo "note: catalogue cases use app '${APP:-none}', service '${SVC:-none}'; never toggled:$GATED_SERVICES"
+CAN_TOGGLE=true
+[ -n "$APP" ] || { fail "no app row the tests can round-trip (every row is a settings row, on by default, or not in the '# <id>.enable = true;  #@ <id>' shape)"; CAN_TOGGLE=false; }
+[ -n "$SVC" ] || { fail "no service row the tests can round-trip (every row is gated, or not in the '# <option> = true;  #@ <id>' shape)"; CAN_TOGGLE=false; }
 
-if $HAVE_CATALOGUE; then
 echo "state"
 CONFIG=$(fresh_config); export XDG_CONFIG_HOME="$CONFIG"
 state=$("$ADAPTER" state)
@@ -183,9 +175,6 @@ check "an unparseable value is refused"    jq -e '.ok == false' <<<"$out"
 check "and the file is byte-identical"     test "$(md5sum < "$APPSNIX")" = "$before"
 rm -rf "$CONFIG"
 
-else
-  echo "skip: needs $TEMPLATES (not a nixarchy machine)"
-fi
 echo "flake"
 FLAKE_TMP=$(mktemp -d)
 cleanup_flake() { chmod -R u+w "$FLAKE_TMP" 2>/dev/null || true; rm -rf "$FLAKE_TMP"; }
@@ -788,27 +777,26 @@ check "5000 selected packages still enrich and resolve app labels" jq -e \
    .apps[0].label == "Demo (Utility)" and .services[0].label == "Demo (Utility)"' <<<"$many_packages"
 rm -rf "$S"
 
-if $HAVE_CATALOGUE; then
 echo "writers"
 CONFIG=$(fresh_config); export XDG_CONFIG_HOME="$CONFIG"
 check "an unknown id is a value"    jq -e '.ok == false' <<<"$("$ADAPTER" toggle app nosuchapp)"
 # shellcheck disable=SC2016  # $id is jq's, bound by --arg
 if $CAN_TOGGLE; then
 on=$(ctoggle app "$APP")
-check "toggling on reports enabled" jq -e --arg id "$APP" '.apps[] | select(.id==$id) | .enabled' <<<"$on"
+wcheck "toggling on reports enabled" jq -e --arg id "$APP" '.apps[] | select(.id==$id) | .enabled' <<<"$on"
 # $APP is [a-z0-9_-]+ (pick_app), so it is safe inside a regex.
-check "the file really changed"     grep -qE "^[[:space:]]*(programs\.nixarchy\.apps\.)?$APP\.enable = true;[[:space:]]+#@ $APP([[:space:]]|\$)" "$CONFIG/nixarchy/apps.nix"
+wcheck "the file really changed"     grep -qE "^[[:space:]]*(programs\.nixarchy\.apps\.)?$APP\.enable = true;[[:space:]]+#@ $APP([[:space:]]|\$)" "$CONFIG/nixarchy/apps.nix"
 off=$(ctoggle app "$APP")
-check "toggling off reports disabled" jq -e --arg id "$APP" '.apps[] | select(.id==$id) | .enabled | not' <<<"$off"
+wcheck "toggling off reports disabled" jq -e --arg id "$APP" '.apps[] | select(.id==$id) | .enabled | not' <<<"$off"
 svc=$(ctoggle service "$SVC")
-check "services use their own file" jq -e --arg id "$SVC" '.services[] | select(.id==$id) | .enabled' <<<"$svc"
+wcheck "services use their own file" jq -e --arg id "$SVC" '.services[] | select(.id==$id) | .enabled' <<<"$svc"
 check "an unknown kind is a value"  jq -e '.ok == false' <<<"$(ctoggle widget "$APP")"
 fi
 
 added=$("$ADAPTER" pkg add ripgrep)
-check "pkg add lands in the list"   jq -e '.packages | map(.attr) | index("ripgrep")' <<<"$added"
+wcheck "pkg add lands in the list"   jq -e '.packages | map(.attr) | index("ripgrep")' <<<"$added"
 removed=$("$ADAPTER" pkg remove ripgrep)
-check "pkg remove takes it out"     jq -e '.packages | map(.attr) | index("ripgrep") | not' <<<"$removed"
+wcheck "pkg remove takes it out"     jq -e '.packages | map(.attr) | index("ripgrep") | not' <<<"$removed"
 check "apps.nix still parses"       nix-instantiate --parse "$CONFIG/nixarchy/apps.nix"
 rm -rf "$CONFIG"
 
@@ -912,7 +900,7 @@ for bad in 'services.123.x' 'services.if.x' 'users.users.<name>.shell' 'services
   check "invalid path leaves apps.nix intact: $bad" test "$before" = "$(sha256sum "$APPSNIX")"
 done
 # shellcheck disable=SC2016
-check "installed remover finds quoted marker" jq -e --arg p "$quoted_path" \
+wcheck "installed remover finds quoted marker" jq -e --arg p "$quoted_path" \
   '.options | all(.path != $p)' <<<"$(fx opt remove "$quoted_path")"
 check "removed quoted option leaves parsable file" nix-instantiate --parse "$APPSNIX"
 rm -rf "$CONFIG"
@@ -998,7 +986,7 @@ check "replace turns a scaffold into a value" \
 check "the value line is byte-exact" \
   grep -qx '  programs.htop.enable = true;  #@opt programs.htop.enable' "$APPSNIX"
 "$ADAPTER" opt remove programs.htop.enable >/dev/null
-check "and it can still be removed" not grep -q '#@opt programs.htop.enable' "$APPSNIX"
+wcheck "and it can still be removed" not grep -q '#@opt programs.htop.enable' "$APPSNIX"
 check "leaving a file that parses"  nix-instantiate --parse "$APPSNIX"
 rm -rf "$CONFIG"
 
@@ -1076,7 +1064,7 @@ check "the file still parses" nix-instantiate --parse "$CONFIG/nixarchy/apps.nix
 check "a backslash in the value survives" \
   grep -qx '  networking.hostName = "a\\"b";  #@opt networking.hostName' "$CONFIG/nixarchy/apps.nix"
 rm_out=$("$ADAPTER" opt remove services.openssh.settings.PermitRootLogin)
-check "nixarchy-opt-remove finds what we wrote" \
+wcheck "nixarchy-opt-remove finds what we wrote" \
   jq -e '.options | map(.path) | index("services.openssh.settings.PermitRootLogin") | not' <<<"$rm_out"
 check "an empty value writes nothing" \
   jq -e '.message | contains("kept the default")' <<<"$("$ADAPTER" opt set services.journald.storage '')"
@@ -1096,24 +1084,21 @@ check "a matching flake has nothing queued" jq -e '.count == 0' <<<"$("$ADAPTER"
 if $CAN_TOGGLE; then
 ctoggle app "$APP" >/dev/null
 # A toggle is one choice, though the diff sees a line leave and a line arrive.
-check "a toggle counts once"   jq -e '.count == 1 and .changes[0].change == "on"' <<<"$("$ADAPTER" pending)"
+wcheck "a toggle counts once"   jq -e '.count == 1 and .changes[0].change == "on"' <<<"$("$ADAPTER" pending)"
 "$ADAPTER" pkg add ripgrep >/dev/null
 # #@pkgs-begin / #@pkgs-end are scaffolding pkg-add creates, not choices.
-check "a package counts once"  jq -e '.count == 2' <<<"$("$ADAPTER" pending)"
+wcheck "a package counts once"  jq -e '.count == 2' <<<"$("$ADAPTER" pending)"
 ctoggle app "$APP" >/dev/null
-check "toggling back drops it" jq -e '.count == 1' <<<"$("$ADAPTER" pending)"
+wcheck "toggling back drops it" jq -e '.count == 1' <<<"$("$ADAPTER" pending)"
 # A row that is commented out on both sides is not a queued change, however
 # much its text moved. Topping a catalogue up appends commented rows, and
 # counting those reported sixteen things waiting to be built when the answer
 # was none.
 printf '\n    # newthing.enable = true;  #@ newthing\n' >> "$CONFIG/nixarchy/apps.nix"
-check "a commented row is not a change" jq -e '.count == 1' <<<"$("$ADAPTER" pending)"
+wcheck "a commented row is not a change" jq -e '.count == 1' <<<"$("$ADAPTER" pending)"
 fi
 rm -rf "$CONFIG" "$FLAKE"; unset NIXARCHY_FLAKE
 
-else
-  echo "skip: needs $TEMPLATES (not a nixarchy machine)"
-fi
 
 echo "the queue apply will copy (#60)"
 Q=""
@@ -1681,7 +1666,6 @@ rm -rf "$STUB"
 # `pending` came to report only the first file that differed: apps alone was
 # right, services alone was right, and the two together lost one of them.
 # Anything queued in `advanced` had never been counted at all.
-if $HAVE_CATALOGUE; then
 echo "pending across more than one file"
 PCFG=$(fresh_config)
 PBASE=$(mktemp -d); mkdir -p "$PBASE/nixarchy"
@@ -1692,18 +1676,18 @@ pending() { XDG_CONFIG_HOME="$PCFG" NIXARCHY_FLAKE="$PBASE" "$ADAPTER" pending; 
 check "nothing queued is nothing"   jq -e '.count == 0' <<<"$(pending)"
 if $CAN_TOGGLE; then
 XDG_CONFIG_HOME="$PCFG" ctoggle service "$SVC" >/dev/null
-check "one file, one change"        jq -e '.count == 1' <<<"$(pending)"
-check "and it names that file"      jq -e '[.changes[].file] == ["services"]' <<<"$(pending)"
+wcheck "one file, one change"        jq -e '.count == 1' <<<"$(pending)"
+wcheck "and it names that file"      jq -e '[.changes[].file] == ["services"]' <<<"$(pending)"
 XDG_CONFIG_HOME="$PCFG" ctoggle app "$APP" >/dev/null
-check "two files, two changes"      jq -e '.count == 2' <<<"$(pending)"
-check "and both files are named"    jq -e '[.changes[].file] | sort == ["apps", "services"]' <<<"$(pending)"
+wcheck "two files, two changes"      jq -e '.count == 2' <<<"$(pending)"
+wcheck "and both files are named"    jq -e '[.changes[].file] | sort == ["apps", "services"]' <<<"$(pending)"
 # A file that exists and cannot be read is not an empty one: it used to be
 # reported as every line in the applied copy having been removed.
 chmod 000 "$PCFG/nixarchy/services.nix"
 check "an unreadable file is an error, not an empty file" \
                                     jq -e '.ok == false' <<<"$(pending)"
 chmod 600 "$PCFG/nixarchy/services.nix"
-check "and it recovers once readable" jq -e '.ok == true and .count == 2' <<<"$(pending)"
+wcheck "and it recovers once readable" jq -e '.ok == true and .count == 2' <<<"$(pending)"
 fi
 rm -rf "$PCFG" "$PBASE"
 
@@ -1817,14 +1801,11 @@ check "by this tool, in its own words" \
 check "and nothing was toggled"  test "$(md5sum < "$APPSNIX")" = "$before"
 if $CAN_TOGGLE; then
 realid=$APP   # $APPSNIX is a fresh copy of the same template the probe read
-check "a real id still toggles" \
+wcheck "a real id still toggles" \
   jq -e '.ok == true' <<<"$(ctoggle app "$realid" 2>&1 || true)"
 fi
 rm -rf "$CONFIG"
 
-else
-  echo "skip: needs $TEMPLATES (not a nixarchy machine)"
-fi
 
 if [ "${NIXARCHY_PKG_TEST_OFFLINE:-0}" != 1 ]; then
 # "nothing was changed" has to mean it. A failed add used to leave behind
@@ -2787,6 +2768,12 @@ chmod +x "$O62/bin/nixarchy-apply" "$O62/bin/nixarchy-pkg-add" "$O62/bin/nixarch
 scope62() { env PATH="$O62/bin:$FIXSTUB:$PATH" XDG_CONFIG_HOME="$O62/config" XDG_STATE_HOME="$O62/state" \
   XDG_CACHE_HOME="$O62/cache" NIXARCHY_FLAKE="$O62/fl" NIXARCHY_HOME_TEMPLATE="$HERE/tests/fixtures/home-apps-template.nix" "$ADAPTER" "$@"; }
 opt62 options refresh >/dev/null
+if $HAVE_WRITERS; then
+  for part in apps services advanced; do
+    check "$part fixture equals the installed template" \
+      cmp -s "$HERE/tests/fixtures/templates/$part-template.nix" "$TEMPLATES/$part-template.nix"
+  done
+fi
 if [ -f /etc/nixarchy/home-apps-template.nix ]; then
   check "template fixture equals the installed template" cmp -s "$HERE/tests/fixtures/home-apps-template.nix" /etc/nixarchy/home-apps-template.nix
 else

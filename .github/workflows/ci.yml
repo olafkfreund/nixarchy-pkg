@@ -14,17 +14,15 @@ jobs:
         with:
           extra_nix_config: "experimental-features = nix-command flakes"
 
-      # shellcheck, the manifest schema, the no-hex-colour rule, the
-      # no-text-multiplier rule (#38) and qmllint (#44).
+      # Every check in flake.nix: the linters, the manifest and its entry
+      # points, the colour and text-size rules, and both test suites.
       - run: nix flake check --print-build-logs
 
       - run: nix build .#default --print-build-logs
 
-      # The catalogue sections skip here -- they build from /etc/nixarchy,
-      # which only a nixarchy machine has -- but the flake, search, apply,
-      # draft/reindex, file-mode and source-shape sections build their own
-      # fixtures or stub the writer, so they run. Before #44 the adapter had
-      # no protection at all on a pull request.
+      # Unlike the sandboxed run inside the flake check, this one has the
+      # network. The catalogue sections use the template fixtures, and each
+      # check that needs one of nixarchy's own writers is named as skipped.
       - run: bash tests/adapter.sh
 
       # The plugin has to survive the shell's own validator, and the rule
@@ -43,9 +41,3 @@ jobs:
       # draw an empty widget on someone's bar.
       - name: the bar mark ships
         run: test -f ./result/assets/package.svg
-
-      - name: every entry point the manifest names exists
-        run: |
-          for f in $(nix run nixpkgs#jq -- -r '.entryPoints[]' manifest.json); do
-            test -f "./result/$f" || { echo "missing entry point: $f" >&2; exit 1; }
-          done

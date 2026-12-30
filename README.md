@@ -206,13 +206,18 @@ way is never what reaching for `ESC` meant.
 ```bash
 nix build .#default                     # the plugin, as the shell sees it
 omarchy plugin validate ./result
-nix flake check                          # shellcheck, manifest, no hex colours
+nix flake check                          # every linter and both test suites
 bash tests/adapter.sh                    # the adapter, on a throwaway config
 ```
 
 `tests/adapter.sh` builds a fresh `XDG_CONFIG_HOME` from
 `/etc/nixarchy/*-template.nix` for every case, so a failing test cannot leave
-your own selection edited.
+your own selection edited. Without `/etc/nixarchy` it uses copies in
+`tests/fixtures/templates` and skips the checks that need nixarchy's own
+writers.
+
+`nix develop` has the language servers for QML (`qmlls`), Nix (`nixd`) and
+Bash. Start `qmlls` with `-E`, so it reads the import paths the shell sets.
 
 Two things that will cost you an afternoon otherwise:
 
