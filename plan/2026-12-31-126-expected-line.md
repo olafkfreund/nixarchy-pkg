@@ -76,9 +76,19 @@ Revert the merge commit.
 
 ## Deviations
 
-None yet.
+- All new tests are in one section after the user-scope fixtures, which they need, instead of in the "opt replace" section.
+- The section has its own remover stub, because the suite's stub knows only `--home`.
+- The suite ran in one piece, not in parallel parts.
 
 ## Evidence
+
+- 1 red: `bash tests/adapter.sh` with the old adapter and the new tests → 33 of the new tests fail
+- 1: `NIXARCHY_PKG_TEST_OFFLINE=1 bash tests/adapter.sh` → only the two fixture comparisons with this machine's installed nixarchy fail, and they fail the same way with the old adapter
+- 1: `nix build .#checks.x86_64-linux.{shellcheck,adapter}` → both pass
+- O1: section "opt --expect (#126)" → changed, empty and missing line refused in both scopes, exit 0, file unchanged; a line changed during the wait for the lock is refused by both commands
+- O2: the same section → a line with a quote, a backslash and `$`, and a scaffold line, go through; nixarchy's real remover deletes the compared line
+- O3: the existing sections, unchanged → pass
+- O4: the same section → both usage texts name `--expect <line>`
 
 ## Review triage
 
