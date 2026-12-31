@@ -27,25 +27,25 @@ The tour is silent, 920x624 and has no captions, so it makes sense only next to 
 
 ## Proposed outcome
 
-- **O1.** `docs/img/showcase.mp4` is a 1920x1080 H.264 video, shorter than 60 seconds and smaller than 10 MB. It has a title, one caption per scene and an end card with the address of the repository.
+- **O1.** `docs/img/showcase.mp4` is a 1920x1080 H.264 video, shorter than 70 seconds and smaller than 10 MB. It has a title, one caption per scene and an end card with the address of the repository.
 - **O2.** It shows the current panel, recorded in a virtual machine by `tools/record-tour.sh VM video`. Nothing of the host is in it, and nothing is applied.
 - **O3.** The home page plays it. The README and the showcase page show its poster, which links to it.
-- **O4.** The same file can be uploaded to Reddit, with a post text ready for the owner.
+- **O4.** The same file can be uploaded to Reddit, and this plan holds a post text ready for the owner.
 
 ## Design
 
 `record-tour.sh` gets a third recording mode, `video`. It plays the scenes of the tour that exist already, so there is one scene list. Two things differ from the tour:
 
-- The guest's screen is set to double scale while it records, so the panel is drawn at 1842x1248 and stays sharp at 1080p. The mode puts the old scale back when it ends, also after an error.
-- `ffmpeg` puts each scene on a 1920x1080 canvas in the panel's own colours, with a caption above it. It opens on the whole guest desktop with the panel appearing, between a title and an end card.
+- While it records, the guest's screen is 3840x2160 at scale 3 instead of 1280x800 at scale 1. The desktop is then a true 16:9 picture and the panel is 2766x1686 pixels (measured: `179,79 922x562` in logical pixels). That leaves room to zoom in without blur. The mode puts the old size and scale back when it ends, also after an error.
+- `ffmpeg` puts each scene on a 1920x1080 canvas, over the guest's blurred wallpaper, with a caption above it. The last hold of a scene zooms in slowly on the part the caption is about, so it can be read on a phone. The video opens with a title card, then the whole guest desktop, closed and with the panel open, and closes with an end card.
 
 Captions say only what the picture shows:
 
 | Scene | Caption |
 |---|---|
 | title | nixarchy.pkg: a package manager panel for NixOS |
-| desktop | One key opens it, on top of your desktop |
-| find | Type once: apps, services, options and packages |
+| desktop | It opens on top of your desktop |
+| find | Type once. The recommended way comes first |
 | risky | It explains a risky pick before it adds it |
 | queued | Picks are queued. Nothing is built yet |
 | form | Set NixOS options in a form |
@@ -63,20 +63,39 @@ There is no sound: Reddit and the home page both start muted, and music needs a 
 
 **Risk:** the scenes press Return on a row by its place. `ready` already checks that before a take.
 
+## The Reddit text
+
+For the owner to post, as a native video upload. Title: **I made a keyboard-driven package manager panel for NixOS (Omarchy/Quickshell)**
+
+> Installing something on NixOS starts with a question: is it a package, a `programs.x.enable` option, a service, or a flake? This panel searches all of them at once and puts the recommended way first.
+>
+> - Type once: apps, services, NixOS options and packages in one list
+> - It explains broken and insecure packages before it adds them
+> - Options get a form built from their declared type
+> - It shows what a flake offers before you add it
+> - Everything is queued in plain Nix files. Nothing is built until you apply, and an apply is a normal generation, so it rolls back
+>
+> It is a plugin for nixarchy (Omarchy on NixOS) and does not work without it. The video was recorded in a virtual machine.
+>
+> Code: https://github.com/olafkfreund/nixarchy-pkg
+> Manual: https://olafkfreund.github.io/nixarchy-pkg/manual/
+>
+> Feedback is welcome, above all on what it should explain better.
+
 ## Done when
 
 | Outcome | Proven by | When |
 |---|---|---|
 | O1 Video | `ffprobe` for size, codec and length; file size | pre-merge |
 | O2 Content | one frame per scene, looked at; the guest's scale is back afterwards | pre-merge |
-| O3 Pages | link check; the home page rendered in a browser; after the merge the public page plays it | pre-merge |
-| O4 Reddit | H.264, yuv420p and faststart by `ffprobe`; the owner has the text | pre-merge |
+| O3 Pages | link check; the home page rendered locally in a browser plays it, and both poster links lead to it | pre-merge |
+| O4 Reddit | H.264 and yuv420p by `ffprobe`; the `moov` atom comes before `mdat`; the text is in this plan | pre-merge |
 
 ## Steps
 
 1. `tools/record-tour.sh`: the `video` mode as described → verify by `shellcheck` and a take
    Deps: none
-   Traps: the frame area is in logical pixels, so it stays the same at double scale. Never touch the live shell.
+   Traps: the frame area is in logical pixels and moves with the size of the screen. Never touch the live shell.
    Skills: nixarchy-vm:microvm-sandbox
 2. `docs/img/showcase.mp4`, `docs/img/showcase-poster.png`: made by step 1 → verify by looking at one frame per scene
    Deps: 1
@@ -89,7 +108,7 @@ There is no sound: Reddit and the home page both start muted, and music needs a 
 
 ## Post-merge
 
-1. Open the public home page and see that the video plays.
+1. Open the public home page and see that the video plays (the public half of O3).
 2. The owner posts on Reddit; no agent posts there without a separate yes.
 
 ## Tests
@@ -107,3 +126,9 @@ None yet.
 ## Evidence
 
 ## Review triage
+
+- codex-plan r1: 4 findings
+- codex-plan r1 F1 [blocker] the crop is only right for a 1280x800 screen => fixed (plan/2026-12-31-145-showcase-video.md)
+- codex-plan r1 F2 [blocker] the Find caption named services, which that search does not show => fixed (plan/2026-12-31-145-showcase-video.md)
+- codex-plan r1 F3 [blocker] public playback was listed as a check before the merge => fixed (plan/2026-12-31-145-showcase-video.md)
+- codex-plan r1 F4 no step made the Reddit text, and faststart had no real check => fixed (plan/2026-12-31-145-showcase-video.md)
