@@ -1075,12 +1075,19 @@ has_opt() {
 # writer would change is still the one in EXPECT, which holds at most one.
 expect_line() {
   [ ${#EXPECT[@]} -gt 0 ] || return 0
-  local now=""
-  [ ! -f "$TARGET" ] || now=$(NIXARCHY_PKG_PATH="$1" awk 'BEGIN { m = "#@opt " ENVIRON["NIXARCHY_PKG_PATH"] }
-    length($0) >= length(m) && substr($0, length($0) - length(m) + 1) == m { print; exit }' "$TARGET")
-  [ -n "$now" ] || die "the line for $1 in $TARGET is no longer there. Nothing was changed."
-  [ "$now" = "${EXPECT[0]}" ] ||
-    die "the line for $1 in $TARGET changed since it was read. Nothing was changed."
+  local rc=3
+  # Compared inside awk: $(...) would drop a NUL byte and call the lines equal.
+  [ ! -f "$TARGET" ] || { rc=0; NIXARCHY_PKG_PATH="$1" NIXARCHY_PKG_EXPECT="${EXPECT[0]}" awk '
+    BEGIN { m = "#@opt " ENVIRON["NIXARCHY_PKG_PATH"]; rc = 3 }
+    length($0) >= length(m) && substr($0, length($0) - length(m) + 1) == m {
+      rc = ($0 "" == ENVIRON["NIXARCHY_PKG_EXPECT"] "") ? 0 : 4; exit }
+    END { exit rc }' "$TARGET" || rc=$?; }
+  case $rc in
+    0) ;;
+    3) die "the line for $1 in $TARGET is no longer there. Nothing was changed." ;;
+    4) die "the line for $1 in $TARGET changed since it was read. Nothing was changed." ;;
+    *) die "could not read $TARGET. Nothing was changed." ;;
+  esac
 }
 flat_value() {
   # `#@` is this tool's marker and a value must not be able to forge one:
@@ -1349,10 +1356,10 @@ cmd_opt_replace() {
   flat_value "$value"
 
   begin_write
+  expect_line "$path"
   [ -f "$TARGET" ] || die "no $TARGET -- log in again to have it created"
   one_line value
   check_literal "$path" "$value"
-  expect_line "$path"
   has_opt "$TARGET" "$path" ||
     die "$path is not in $TARGET -- use 'opt set' to add it"
 

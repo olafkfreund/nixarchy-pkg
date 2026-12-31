@@ -86,6 +86,7 @@ Revert the merge commit.
 - 1: `NIXARCHY_PKG_TEST_OFFLINE=1 bash tests/adapter.sh` → only the two fixture comparisons with this machine's installed nixarchy fail, and they fail the same way with the old adapter
 - 1: `nix build .#checks.x86_64-linux.{shellcheck,adapter}` → both pass
 - O1: section "opt --expect (#126)" → changed, empty and missing line refused in both scopes, exit 0, file unchanged; a line changed during the wait for the lock is refused by both commands
+- O1: the suite against a copy with the comparison before the lock → the four waiting tests fail
 - O2: the same section → a line with a quote, a backslash and `$`, and a scaffold line, go through; nixarchy's real remover deletes the compared line
 - O3: the existing sections, unchanged → pass
 - O4: the same section → both usage texts name `--expect <line>`
@@ -96,3 +97,7 @@ Revert the merge commit.
 - codex-plan r1 F1 [blocker] with a backslash in the path, the guard and the remover can pick different lines => fixed (plan/2026-12-31-126-expected-line.md)
 - codex-plan r1 F2 [blocker] the tests would pass with the comparison outside the lock => fixed (plan/2026-12-31-126-expected-line.md)
 - codex-plan r1 F3 the exit status needs a decision and a test => fixed (plan/2026-12-31-126-expected-line.md)
+- codex-diff r1: 3 findings
+- codex-diff r1 F1 a NUL byte added to the line is dropped before the comparison => fixed (bin/nixarchy-pkg)
+- codex-diff r1 F2 guarded replace gives another message when the whole file is gone => fixed (bin/nixarchy-pkg)
+- codex-diff r1 F3 the lock test could pass with the comparison outside the lock on a slow machine => fixed (tests/adapter.sh)

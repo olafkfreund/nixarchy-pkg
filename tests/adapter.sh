@@ -2868,7 +2868,9 @@ for path in "$@"; do
     { print }' "$file" >"$file.new" && cat "$file.new" >"$file"
 done
 EOS
-chmod +x "$E126/nixarchy-opt-remove"
+# Says when the adapter asks for the lock, then asks for it.
+printf '#!/usr/bin/env bash\n[ "$*" != "-w 5 9" ] || touch "%s/asked"\nexec "%s" "$@"\n' "$E126" "$(command -v flock)" >"$E126/flock"
+chmod +x "$E126/nixarchy-opt-remove" "$E126/flock"
 run126() { env PATH="$E126:$O62/bin:$FIXSTUB:$PATH" XDG_CONFIG_HOME="$O62/config" XDG_STATE_HOME="$O62/state" \
   XDG_CACHE_HOME="$O62/cache" NIXARCHY_FLAKE="$O62/fl" NIXARCHY_HOME_TEMPLATE="$HERE/tests/fixtures/home-apps-template.nix" "$ADAPTER" "$@"; }
 # A string with a quote, a backslash and a $: what a comparison must not read.
@@ -2904,6 +2906,11 @@ for scope in system user; do
     opt replace --scope "$scope" programs.q '"n"' --expect "$OLD126"
   refused126 "$scope remove of a missing line" "$gone" \
     opt remove --scope "$scope" programs.q --expect="$OLD126"
+  # Nix still parses a NUL in a comment, and bash would drop it.
+  printf '{ ... }:\n{\n  a.b = 1; /* \0 */ #@opt a.b\n}\n' >"$F126"
+  refused126 "$scope replace of a line with a new NUL byte" "${changed/programs.x.y/a.b}" \
+    opt replace --scope "$scope" a.b 2 --expect '  a.b = 1; /*  */ #@opt a.b'
+  seed126
 
   out=$(run126 opt replace --expect "$OLD126" --scope "$scope" programs.x.y '"n"')
   check "$scope replace of the expected line goes through" jq -e '.ok == true' <<<"$out"
@@ -2916,6 +2923,12 @@ for scope in system user; do
 done
 
 F126=$O62/config/nixarchy/apps.nix
+rm "$F126"
+for action in replace remove; do
+  args=(opt "$action" programs.x.y); [ "$action" = remove ] || args+=('"n"')
+  check "$action says so when the whole file is gone" jq -e '.ok == false and (.error | contains("is no longer there"))' \
+    <<<"$(run126 "${args[@]}" --expect "$OLD126")"
+done
 seed126
 refused126 "opt set with --expect" "opt set does not take --expect. Nothing was changed." \
   opt set programs.new 1 --expect "$OLD126"
@@ -2933,14 +2946,16 @@ refused126 "a path with a backslash and --expect" "'$BS126' is not an option pat
 NEW126='  programs.x.y = "newer";  #@opt programs.x.y'
 mkdir -p "$O62/state/nixarchy/applied"
 for action in replace remove; do
-  seed126; rm -f "$E126/held"
+  seed126; rm -f "$E126/held" "$E126/asked"
   args=(opt "$action" programs.x.y)
   [ "$action" = remove ] || args+=('"n"')
   ( flock 9; touch "$E126/held"; exec sleep 15 ) 9>"$O62/state/nixarchy/applied/lock" & lockpid=$!
   i=0
   while [ ! -e "$E126/held" ] && [ "$i" -lt 50 ]; do sleep 0.1; i=$((i + 1)); done
   run126 "${args[@]}" --expect "$OLD126" >"$E126/out" & waiter=$!
-  sleep 1
+  i=0
+  while [ ! -e "$E126/asked" ] && [ "$i" -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
+  check "$action was waiting for the lock" test -e "$E126/asked"
   printf '{ ... }:\n{\n%s\n}\n' "$NEW126" >"$F126"
   kill "$lockpid" 2>/dev/null || true; wait "$lockpid" 2>/dev/null || true
   wait "$waiter" || true
