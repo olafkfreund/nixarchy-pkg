@@ -70,6 +70,7 @@ FocusScope {
 
   Process {
     id: describe
+    property bool startSeen: false
     stdout: StdioCollector {
       onStreamFinished: {
         var data
@@ -92,13 +93,21 @@ FocusScope {
     // leaves the form open showing neither an option nor a reason (#43).
     // Exit and answer come in either order, so this waits a tick for one.
     onExited: function (code, status) {
-      Qt.callLater(function () {
-        if (!root.open || describe.running) return
-        if (root.awaitingConcrete || (root.error === "" && !root.option.path))
-          root.describeFailed("the adapter ended without answering (exit " + code
-                              + "); that option could not be read")
-      })
+      Qt.callLater(root.describeUnanswered, "the adapter ended without answering (exit " + code + ")")
     }
+    onStarted: startSeen = true
+    // A failed start sends only this, no exit (#143).
+    onRunningChanged: {
+      if (running) return
+      if (!startSeen) Qt.callLater(root.describeUnanswered, "the adapter could not be started")
+      startSeen = false
+    }
+  }
+
+  function describeUnanswered(why) {
+    if (!open || describe.running) return
+    if (awaitingConcrete || (error === "" && !option.path))
+      describeFailed(why + "; that option could not be read")
   }
 
   function describeFailed(why) {

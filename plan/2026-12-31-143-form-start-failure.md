@@ -69,6 +69,14 @@ None yet.
 
 ## Evidence
 
+- 1 red: `nix build path:<old OptionForm.qml with the new tests>#checks.x86_64-linux.qml-tests` → 2 failed: the first read and the concrete read that cannot start
+- 1: `nix build .#checks.x86_64-linux.{qml-tests,qml-lint,no-hardcoded-colours,no-text-multiplier,entry-points}` → all pass
+- 1: `bash tests/qml-load.sh` → PASS: plugin QML compiles
+- 2 red: the same headless script with the old form → no error text; the concrete read stays waiting
+- 2: real Quickshell, headless, with the installed shell's modules → both reads say "the adapter could not be started; that option could not be read"; the second try shows the option
+- O1: both new tests and the headless run → pass
+- O2: the second try in both, and the existing tests with exact error texts → pass
+
 ## Review triage
 
 - codex-plan r1: 2 findings
