@@ -1,0 +1,67 @@
+---
+status: draft
+issue: 143
+tiers:
+  1: "standard — small new logic in one file, with regression tests"
+reviewers:
+  - codex (plan) # default plan reviewer
+  - codex (diff) # Claude implements, so another provider reviews
+files:
+  - OptionForm.qml
+  - tests/qml/tst_optionform.qml
+  - plan/2026-12-31-143-form-start-failure.md
+dependencies: []
+---
+
+# Plan: the option form says when the adapter cannot start
+
+## Why
+
+The form reads an option's description with its own process and recovers only in `onExited`. A process that cannot start sends no `exited`, only `runningChanged` to false. The form then shows neither the option nor a reason, and after a `<name>` was chosen it ignores Return for good.
+
+## Proposed outcome
+
+- **O1.** When the adapter cannot start, the form says "the adapter could not be started; that option could not be read", for a first read and for the read after a `<name>` was chosen.
+- **O2.** Opening an option after that works as before, and every other failure keeps its present text.
+
+## Design
+
+The `describe` process in `OptionForm.qml` remembers that it started (`onStarted`), and forgets it when `running` becomes false. If `running` becomes false without a start, it runs the check that `onExited` has today, one turn later, with the new text. The check moves into one function that both use.
+
+Rejected: using `AdapterProcess` from `PkgModel.qml`. It is an inline component of that file, and moving it to its own file is a larger change than this one.
+
+Risk: a process that did start must never report a failed start. Quickshell sends `started` for each of those before it ends.
+
+## Done when
+
+| Outcome | Proven by | When |
+|---|---|---|
+| O1 The form says that the adapter could not be started | two tests, first read and concrete read; a headless run of the real Quickshell | pre-merge |
+| O2 A second try works, other failures as before | the same tests open the option again; the existing tests, not weakened | pre-merge |
+
+## Steps
+
+1. `tests/qml/tst_optionform.qml`, then `OptionForm.qml` (`describe`, about line 71): tests first, see them fail, then the change. → verify by `nix build .#checks.x86_64-linux.qml-tests .#checks.x86_64-linux.qml-lint` and `bash tests/qml-load.sh`
+   Deps: none
+   Traps: exit and answer come in either order in the stub; a closed form must stay silent.
+   Skills: none
+
+## Post-merge
+
+None. The change reaches the desktop with a nixarchy pin.
+
+## Tests
+
+`nix flake check` and `bash tests/qml-load.sh` pass.
+
+## Rollback
+
+Revert the merge commit.
+
+## Deviations
+
+None yet.
+
+## Evidence
+
+## Review triage
