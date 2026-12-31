@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 issue: 118
 spec: spec/2026-12-31-118-one-write-outcome.md
 coders:
