@@ -5,11 +5,20 @@
 import QtQuick
 
 QtObject {
+  id: process
   property var command: []
   property bool running: false
   property var stdout: null
+  property bool failNextStart: false
 
+  signal started()
   signal exited(int code, int status)
+
+  onRunningChanged: {
+    if (!running) return
+    if (failNextStart) failNextStart = false
+    else process.started()
+  }
 
   // Pretend the adapter answered. The collector is whatever the subject
   // attached, so this drives the real handler the subject wrote.

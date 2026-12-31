@@ -136,9 +136,13 @@ Singleton {
     if (armedAdd !== "" && message !== _armedAddText) { armedAdd = ""; _channelArmTimer.stop() }
   }
 
-  function reportError(text) {
+  // A status read may replace or clear only an error that a read reported.
+  property bool _errorFromRead: false
+
+  function reportError(text, fromRead = false) {
     message = text
     messageUrgent = true
+    _errorFromRead = fromRead
   }
 
   // The package a SHIFT+RETURN has been pressed once for. Arming is
@@ -339,17 +343,48 @@ Singleton {
 
   // ---- talking to the adapter -----------------------------------------
 
+  readonly property string _startError: "the adapter could not be started"
+
+  component AdapterProcess: Process {
+    id: adapter
+    property int run: 0
+    property bool startSeen: false
+    signal startFailed()
+
+    function launch(args) {
+      run++
+      startSeen = false
+      command = args
+      running = true
+    }
+
+    onStarted: startSeen = true
+    onRunningChanged: {
+      if (running || startSeen) return
+      // A waiting read can already be running when the previous one emits exited.
+      const stoppedRun = run
+      Qt.callLater(function () {
+        if (adapter.run === stoppedRun) adapter.startFailed()
+      })
+    }
+  }
+
   // One process for reads, one for writes. Separate, so a slow search
   // cannot swallow the result of a toggle you pressed while it ran.
-  property Process _reader: Process {
+  property AdapterProcess _reader: AdapterProcess {
     stdout: StdioCollector {
       onStreamFinished: {
-        root._absorb(text, false)
+        root._absorb(text, false, true)
         root._readerAbsorbed = true
         root._readerRerun()
       }
     }
     onRunningChanged: root._readerRerun()
+    onStartFailed: {
+      root._readerAbsorbed = true
+      if (root.message === "") root.reportError(root._startError, true)
+      root._readerRerun()
+    }
   }
 
   // Search reads on its own channel. Sharing _reader with refresh() meant
@@ -428,7 +463,7 @@ Singleton {
   }
 
   function _missingWriteAnswer(exitCode) {
-    const reason = exitCode === null ? "the adapter could not be started"
+    const reason = exitCode === null ? _startError
                                      : "the adapter ended without answering (exit " + exitCode + ")"
     return reason + "; nothing is known to be written"
   }
@@ -436,8 +471,10 @@ Singleton {
   property WriteProcess _writer: WriteProcess {
     onOutcome: function (answer, exitCode) {
       root.busy = false
-      if (answer === null) root.reportError(root._missingWriteAnswer(exitCode))
-      else root._absorb(answer, true)
+      if (answer === null) {
+        root.refresh()
+        root.reportError(root._missingWriteAnswer(exitCode))
+      } else root._absorb(answer, true)
     }
   }
 
@@ -463,6 +500,7 @@ Singleton {
       const scope = root._optScope
       root.busy = false
       if (answer === null) {
+        root.refresh()
         root.optionWritten(path, scope, false, root._missingWriteAnswer(exitCode))
         return
       }
@@ -470,6 +508,7 @@ Singleton {
       try { data = JSON.parse(answer) } catch (e) { data = null }
       if (data === null) {
         // No answer is not a yes (#28).
+        root.refresh()
         root.optionWritten(path, scope, false,
                            "the adapter gave no answer; nothing is known to be written")
       } else if (data.ok === false) {
@@ -489,7 +528,7 @@ Singleton {
 
   // Reindex only writes the cache; its own process leaves the writer free.
   // The answer carries indexStale, so no state read races with _reader.
-  property Process _reindexer: Process {
+  property AdapterProcess _reindexer: AdapterProcess {
     stdout: StdioCollector {
       onStreamFinished: {
         if (text.length > 0) root._reindexAnswered = true
@@ -501,6 +540,10 @@ Singleton {
       root.reindexing = false
       if (code !== 0 && !root._reindexAnswered)
         root.reportError("the index rebuild ended without answering (exit " + code + ")")
+    }
+    onStartFailed: {
+      root.reindexing = false
+      root.reportError(root._startError)
     }
   }
 
@@ -528,8 +571,7 @@ Singleton {
   function refreshOptions() {
     if (_optionsRefresh.running || !_optionsAbsorbed) { _optionsAgain = true; return }
     _optionsAbsorbed = false
-    _optionsRefresh.command = [script, "options", "refresh"]
-    _optionsRefresh.running = true
+    _optionsRefresh.launch([script, "options", "refresh"])
   }
 
   function _optionsRerun() {
@@ -538,27 +580,34 @@ Singleton {
     refreshOptions()
   }
 
-  property Process _optionsRefresh: Process {
+  function _finishOptionsRefresh(data) {
+    _absorbOptions(data, true)
+    if (data.ok === true && asksOptions && searching) runSearch()
+    _optionsAbsorbed = true
+    _optionsRerun()
+  }
+
+  property AdapterProcess _optionsRefresh: AdapterProcess {
     stdout: StdioCollector {
       onStreamFinished: {
         var data = null
         try { data = JSON.parse(text) } catch (e) { data = null }
         if (data === null || typeof data !== "object")
           data = { ok: false, error: "could not read the adapter" }
-        root._absorbOptions(data, true)
-        if (data.ok === true && root.asksOptions && root.searching) root.runSearch()
-        root._optionsAbsorbed = true
-        root._optionsRerun()
+        root._finishOptionsRefresh(data)
       }
     }
     onRunningChanged: root._optionsRerun()
+    onStartFailed: root._finishOptionsRefresh({ ok: false, error: root._startError })
   }
 
-  function _absorb(text, isWrite) {
+  function _absorb(text, isWrite, stateRead = false) {
+    const showMessage = !stateRead || !messageUrgent || _errorFromRead
     var data = null
     try { data = JSON.parse(text) } catch (e) {}
     if (!data || typeof data !== "object" || Array.isArray(data)) {
-      reportError("could not read the adapter")
+      if (isWrite) refresh()
+      if (showMessage) reportError("could not read the adapter", stateRead)
       return
     }
     // Index facts ride on state, search and reindex answers alike, failed or
@@ -571,7 +620,7 @@ Singleton {
       pendingDeclare = null
     if (data.ok === false) {
       root._absorbOptions(data.options, true)
-      root.reportError(String(data.error || data.message || "the adapter refused the request"))
+      if (showMessage) root.reportError(String(data.error || data.message || "the adapter refused the request"), stateRead)
       return
     }
     if (data.rows !== undefined) {
@@ -589,7 +638,7 @@ Singleton {
     // that as state emptied every tab until the menu was reopened.
     if (data.apps === undefined) {
       root._absorbOptions(data.options, true)
-      if (data.message) root.message = String(data.message)
+      if (showMessage && data.message) root.message = String(data.message)
       if (pendingDeclare && data.ok === true
           && data.name === pendingDeclare.name && data.url === pendingDeclare.ref) {
         var saved = pendingDeclare
@@ -598,14 +647,14 @@ Singleton {
           inspected = Object.assign({}, saved.offers, { declaredAs: data.name })
           cursor = 0
           var mods = saved.offers.nixosModules || []
-          if (mods.length > 0) {
+          if (showMessage && mods.length > 0) {
             var m = mods.indexOf("default") >= 0 ? "default" : mods[0]
             message = "declared " + data.name + ". To use it, add inputs." + data.name
                     + ".nixosModules." + attrName(m)
                     + " to the imports of the host that should have it -- this tool does not know which file that is"
           }
         }
-        if (saved.nonFlake)
+        if (showMessage && saved.nonFlake)
           message = "declared " + data.name + " as a non-flake source -- use it as inputs."
                   + data.name + " (a path)"
       }
@@ -613,9 +662,10 @@ Singleton {
       return
     }
     root.changeRows(() => { root.state = data })
+    if (stateRead && messageUrgent && _errorFromRead) root.message = ""
     root._absorbOptions(data.optionsInfo)
     root._optionsAutoRefresh()
-    if (data.message) root.message = String(data.message)
+    if (showMessage && data.message) root.message = String(data.message)
     if (isWrite) {
       root.refreshPending()
       if (root.tabName === "Find") root.runSearch()
@@ -624,8 +674,9 @@ Singleton {
     root.refreshed()
   }
 
-  property Process _pending: Process {
+  property AdapterProcess _pending: AdapterProcess {
     onExited: root._pendingRerun()
+    onStartFailed: root._absorbPending(JSON.stringify({ ok: false, error: root._startError }))
     stdout: StdioCollector {
       onStreamFinished: root._absorbPending(text)
     }
@@ -698,8 +749,7 @@ Singleton {
   function _pendingStart() {
     _pendingRun = _pendingWant
     _pendingAbsorbed = false
-    _pending.command = [script, "pending"]
-    _pending.running = true
+    _pending.launch([script, "pending"])
   }
 
   function refresh() {
@@ -709,8 +759,7 @@ Singleton {
     if (asksOptions && searching) runSearch()
     if (_reader.running || !_readerAbsorbed) { _readerAgain = true; return }
     _readerAbsorbed = false
-    _reader.command = [script, "state"]
-    _reader.running = true
+    _reader.launch([script, "state"])
   }
 
   function _readerRerun() {
@@ -727,8 +776,8 @@ Singleton {
 
   // ---- the check -------------------------------------------------------
 
-  property Process _check: Process {
-    onExited: function (code, status) {
+  property AdapterProcess _check: AdapterProcess {
+    function finishCheck() {
       root.checkRunning = false
       if (root._afterCheck !== "") {
         var after = root._afterCheck
@@ -736,6 +785,12 @@ Singleton {
         if (after === "here") root._startApply(root._deferredArgs)
         else root._startTerminal(root._deferredArgs)
       }
+    }
+    onExited: finishCheck()
+    onStartFailed: {
+      if (root._checkRun === root._checkToken)
+        root.checkResult = { verdict: "unknown", reason: root._startError }
+      finishCheck()
     }
     stdout: StdioCollector {
       onStreamFinished: {
@@ -758,11 +813,10 @@ Singleton {
 
   function check(dry) {
     if (checkRunning || applying) return
-    _check.command = dry ? [script, "check", "--dry-run"] : [script, "check"]
     checkResult = null
     checkRunning = true
     _checkRun = ++_checkToken
-    _check.running = true
+    _check.launch(dry ? [script, "check", "--dry-run"] : [script, "check"])
   }
 
   function cancelCheck() {
@@ -1077,8 +1131,7 @@ Singleton {
     inspecting = true
     _inspectRun = _inspectToken
     message = "looking at " + query + "\u2026"
-    _inspector.command = [script, "flake", "show", query]
-    _inspector.running = true
+    _inspector.launch([script, "flake", "show", query])
   }
 
   function inspectRow(row) {
@@ -1091,8 +1144,7 @@ Singleton {
     inspecting = true
     _inspectRun = _inspectToken
     message = "looking at " + row.url + "\u2026"
-    _inspector.command = [script, "flake", "show", row.url]
-    _inspector.running = true
+    _inspector.launch([script, "flake", "show", row.url])
   }
 
   // Bumped whenever what is on screen stops being the question an
@@ -1107,16 +1159,19 @@ Singleton {
     inspecting = false
   }
 
-  property Process _inspector: Process {
-    // No answer at all -- the process could not start, or died -- must not
-    // leave "looking at…" up for good.
+  property AdapterProcess _inspector: AdapterProcess {
+    function failInspection(error) {
+      if (!root.inspecting || root._inspectRun !== root._inspectToken) return
+      root.inspecting = false
+      root.reportError(error)
+    }
+    // An exit without an answer must clear "looking at…" too.
     onExited: function (exitCode, exitStatus) {
       Qt.callLater(function () {
-        if (!root.inspecting || root._inspectRun !== root._inspectToken) return
-        root.inspecting = false
-        root.reportError("could not read what that flake exposes")
+        root._inspector.failInspection("could not read what that flake exposes")
       })
     }
+    onStartFailed: failInspection(root._startError)
     stdout: StdioCollector {
       onStreamFinished: {
         if (root._inspectRun !== root._inspectToken) return
@@ -1231,8 +1286,7 @@ Singleton {
     reindexing = true
     _reindexAnswered = false
     message = "rebuilding the search index and reading your flake (may take several minutes)"
-    _reindexer.command = [script, "reindex"]
-    _reindexer.running = true
+    _reindexer.launch([script, "reindex"])
     return true
   }
 
@@ -1249,7 +1303,14 @@ Singleton {
     root.applyLog = log
   }
 
-  property Process _apply: Process {
+  property AdapterProcess _apply: AdapterProcess {
+    function finishWithoutRecord(error) {
+      if (root._applyDone) return
+      root.applying = false
+      root.applyOutcome = "unknown"
+      if (error) root._logLine(error)
+      root._logLine("\u2014 the apply ended without a result; see above \u2014")
+    }
     stdout: SplitParser {
       onRead: function (line) {
         var trimmed = String(line)
@@ -1282,18 +1343,13 @@ Singleton {
         root._logLine(trimmed)
       }
     }
-    // An adapter that ended without a record -- it could not start, or
-    // died before streaming -- would otherwise leave `applying` set for
-    // good. Exit and the last read are not ordered, so this waits a tick
-    // for a record that may still be on its way.
+    // Give a late record one turn before ending the apply as unknown.
     onExited: function (exitCode, exitStatus) {
       Qt.callLater(function () {
-        if (root._applyDone) return
-        root.applying = false
-        root.applyOutcome = "unknown"
-        root._logLine("\u2014 the apply ended without a result; see above \u2014")
+        root._apply.finishWithoutRecord("")
       })
     }
+    onStartFailed: finishWithoutRecord(root._startError)
   }
 
   function apply() {
@@ -1320,8 +1376,7 @@ Singleton {
   }
 
   function _startApply(args) {
-    _apply.command = args
-    _apply.running = true
+    _apply.launch(args)
   }
 
   // The same apply, in a terminal. The route for a host with no polkit
