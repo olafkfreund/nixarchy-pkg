@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 issue: 140
 tiers:
   1: "standard — one validation rule and two copied fixtures, with tests"
