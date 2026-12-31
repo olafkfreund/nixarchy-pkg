@@ -10,7 +10,9 @@ nixarchy otherwise means a floating terminal and an fzf picker, or editing
 line. Every other surface on the desktop — the menu, herdr, nixi — is a
 chord and a list. This makes package management one too.
 
-![Find: lazygit typed once, with the options and packages it matches](docs/img/00-find.png)
+[![Watch the showcase video: Chrome typed once, with the app listed above its package](docs/img/showcase-poster.png)](https://olafkfreund.github.io/nixarchy-pkg/)
+
+**[▶ Watch the video](https://olafkfreund.github.io/nixarchy-pkg/)** — one minute, captioned, no sound.
 
 **[See every surface →](assets/showcase/)** — Find, Apps, Services, nixpkgs search with
 its warnings, the NixOS option forms, the key sheet and the bar widget, all

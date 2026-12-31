@@ -3,6 +3,10 @@
 Every shot below is the real plugin, driven from the keyboard in a disposable
 NixOS virtual machine with a small sample selection.
 
+[![Watch the showcase video](../../docs/img/showcase-poster.png)](https://olafkfreund.github.io/nixarchy-pkg/)
+
+The same tour as a GIF:
+
 ![A tour of the panel](../../docs/img/tour.gif)
 
 ## Find
