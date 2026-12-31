@@ -16,6 +16,8 @@
 #   opt set <path> <nix-value>   write a value for it
 #   opt replace <path> <nix-value>  replace a value
 #   opt remove <path>            take it out again
+#                                replace and remove take --expect <line>: change
+#                                nothing unless the marked line still reads so
 #   draft new <url> | draft undraft <name>
 #   flake show|add|remove|update|list    inspect or edit flake inputs
 #   recover [--discard]          restore or keep an interrupted write
@@ -1069,6 +1071,24 @@ has_opt() {
     length($0) >= length(m) && substr($0, length($0) - length(m) + 1) == m { found = 1; exit }
     END { exit !found }' "$1"
 }
+# expect_line PATH -- under the lock and before guard: refuse unless the line a
+# writer would change is still the one in EXPECT, which holds at most one.
+expect_line() {
+  [ ${#EXPECT[@]} -gt 0 ] || return 0
+  local rc=3
+  # Compared inside awk: $(...) would drop a NUL byte and call the lines equal.
+  [ ! -f "$TARGET" ] || { rc=0; NIXARCHY_PKG_PATH="$1" NIXARCHY_PKG_EXPECT="${EXPECT[0]}" awk '
+    BEGIN { m = "#@opt " ENVIRON["NIXARCHY_PKG_PATH"]; rc = 3 }
+    length($0) >= length(m) && substr($0, length($0) - length(m) + 1) == m {
+      rc = ($0 "" == ENVIRON["NIXARCHY_PKG_EXPECT"] "") ? 0 : 4; exit }
+    END { exit rc }' "$TARGET" || rc=$?; }
+  case $rc in
+    0) ;;
+    3) die "the line for $1 in $TARGET is no longer there. Nothing was changed." ;;
+    4) die "the line for $1 in $TARGET changed since it was read. Nothing was changed." ;;
+    *) die "could not read $TARGET. Nothing was changed." ;;
+  esac
+}
 flat_value() {
   # `#@` is this tool's marker and a value must not be able to forge one:
   # extras_tsv reads the FIRST marker on a line and nixarchy-opt-remove the
@@ -1329,13 +1349,14 @@ cmd_opt_replace() {
   set -- "${ARGS[@]}"
   local path=${1-} value=${2-}
   [ -n "$path" ] && [ $# -ge 2 ] ||
-    die "usage: nixarchy-pkg opt replace <path> <nix-value>"
+    die "usage: nixarchy-pkg opt replace <path> <nix-value> [--expect <line>]"
 
   valid_path "$path" || die "'$path' is not an option path"
 
   flat_value "$value"
 
   begin_write
+  expect_line "$path"
   [ -f "$TARGET" ] || die "no $TARGET -- log in again to have it created"
   one_line value
   check_literal "$path" "$value"
@@ -1379,16 +1400,35 @@ cmd_opt_replace() {
 
 cmd_opt() {
   local action=${1-}; shift || true
+  local EXPECT=() keep=()
+  if [ "$action" != describe ]; then
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --expect) [ $# -ge 2 ] || die '--expect needs a value'; EXPECT=("$2"); shift 2 ;;
+        --expect=*) EXPECT=("${1#*=}"); shift ;;
+        *) keep+=("$1"); shift ;;
+      esac
+    done
+    set -- "${keep[@]}"
+  fi
   case "$action" in
     describe) cmd_opt_describe "$@" ;;
-    set)      cmd_opt_set "$@" ;;
+    set)
+      [ ${#EXPECT[@]} -eq 0 ] || die "opt set does not take --expect. Nothing was changed."
+      cmd_opt_set "$@" ;;
     replace)  cmd_opt_replace "$@" ;;
     remove)
       scope_args "$@"
       set -- "${ARGS[@]}"
-      [ $# -gt 0 ] || die "usage: nixarchy-pkg opt remove <path>"
+      [ $# -gt 0 ] || die "usage: nixarchy-pkg opt remove <path> [--expect <line>]"
+      if [ ${#EXPECT[@]} -gt 0 ]; then
+        [ $# -eq 1 ] || die "opt remove --expect takes exactly one path"
+        # The remover reads backslashes as escapes; a valid path has none.
+        valid_path "$1" || die "'$1' is not an option path"
+      fi
       need nixarchy-opt-remove
       begin_write
+      expect_line "$1"
       guard "$TARGET"
       if [ "$SCOPE" = user ]; then run_writer nixarchy-opt-remove --home "$@"
       else run_writer nixarchy-opt-remove "$@"; fi
