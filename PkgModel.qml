@@ -376,21 +376,68 @@ Singleton {
     }
   }
 
-  property Process _writer: Process {
+  component WriteProcess: Process {
+    id: job
+    property var answer: null
+    property var exitCode: null
+    property bool ended: false
+    property bool settled: true
+    property int request: 0
+    signal outcome(var answer, var exitCode)
+
+    function startWrite(args) {
+      request++
+      answer = null
+      exitCode = null
+      ended = false
+      settled = false
+      command = args
+      running = true
+    }
+
+    function settle() {
+      settled = true
+      outcome(answer, exitCode)
+    }
+
     stdout: StdioCollector {
       onStreamFinished: {
-        root.busy = false
-        root._absorb(text, true)
+        if (text.trim() === "") return
+        if (job.settled) {
+          if (job.answer === null) root.refresh()
+          return
+        }
+        job.answer = text
+        if (job.ended) job.settle()
       }
     }
-    // busy is cleared by the answer and by nothing else, so a writer that
-    // dies without one used to leave the panel refusing every later write
-    // with "still writing" until the menu was reopened (#43).
-    onExited: function (code, status) {
+    onExited: code => { job.exitCode = code }
+    onRunningChanged: {
+      if (running || settled) return
+      ended = true
+      if (answer !== null) {
+        settle()
+      } else {
+        // A failed start only sends runningChanged. Give a late answer one turn.
+        const endedRequest = request
+        Qt.callLater(function () {
+          if (job.request === endedRequest && !job.settled) job.settle()
+        })
+      }
+    }
+  }
+
+  function _missingWriteAnswer(exitCode) {
+    const reason = exitCode === null ? "the adapter could not be started"
+                                     : "the adapter ended without answering (exit " + exitCode + ")"
+    return reason + "; nothing is known to be written"
+  }
+
+  property WriteProcess _writer: WriteProcess {
+    onOutcome: function (answer, exitCode) {
       root.busy = false
-      if (code !== 0 && root.message === "")
-        root.reportError("the adapter ended without answering (exit " + code
-                         + "); nothing is known to be written")
+      if (answer === null) root.reportError(root._missingWriteAnswer(exitCode))
+      else root._absorb(answer, true)
     }
   }
 
@@ -399,49 +446,43 @@ Singleton {
   signal optionWritten(string path, string scope, bool ok, string error)
   property string _optPath: ""
   property string _optScope: ""
-  property bool _optAnswered: true
 
   function writeOption(command, path, scope) {
+    if (busy || applying) return false
     busy = true
-    _optPath = path; _optScope = scope; _optAnswered = false
-    _optWriter.command = command
-    _optWriter.running = true
+    _optPath = path
+    _optScope = scope
+    _optWriter.startWrite(command)
+    return true
   }
 
-  property Process _optWriter: Process {
-    stdout: StdioCollector {
-      onStreamFinished: {
-        root.busy = false
-        root._optAnswered = true
-        var data
-        try { data = JSON.parse(text) } catch (e) { data = null }
-        if (data === null) {
-          // No answer is not a yes (#28).
-          root.optionWritten(root._optPath, root._optScope, false,
-                             "the adapter gave no answer; nothing is known to be written")
-        } else if (data.ok === false) {
-          // The adapter parse-checks the file and restores its backup, so a
-          // refusal means nothing was written.
-          root.optionWritten(root._optPath, root._optScope, false,
-                             String(data.error || data.message || "that value was refused"))
-        } else {
-          // The file is written whether or not anyone is watching: the panel
-          // must not keep showing pre-write state (#43).
-          if (data.message) root.message = String(data.message)
-          root.refresh()
-          root.optionWritten(root._optPath, root._optScope, true, "")
-        }
-      }
-    }
-    // An adapter that never answers -- missing, not executable, killed --
-    // must not leave busy set (#43). Unblocking is not reporting success.
-    onExited: function (code, status) {
+  property WriteProcess _optWriter: WriteProcess {
+    onOutcome: function (answer, exitCode) {
+      // A busyChanged handler can start another option write.
+      const path = root._optPath
+      const scope = root._optScope
       root.busy = false
-      if (!root._optAnswered) {
-        root._optAnswered = true
-        root.optionWritten(root._optPath, root._optScope, false,
-                           "the adapter ended without answering (exit " + code
-                           + "); nothing is known to be written")
+      if (answer === null) {
+        root.optionWritten(path, scope, false, root._missingWriteAnswer(exitCode))
+        return
+      }
+      var data
+      try { data = JSON.parse(answer) } catch (e) { data = null }
+      if (data === null) {
+        // No answer is not a yes (#28).
+        root.optionWritten(path, scope, false,
+                           "the adapter gave no answer; nothing is known to be written")
+      } else if (data.ok === false) {
+        // The adapter parse-checks the file and restores its backup, so a
+        // refusal means nothing was written.
+        root.optionWritten(path, scope, false,
+                           String(data.error || data.message || "that value was refused"))
+      } else {
+        // The file is written whether or not anyone is watching: the panel
+        // must not keep showing pre-write state (#43).
+        if (data.message) root.message = String(data.message)
+        root.refresh()
+        root.optionWritten(path, scope, true, "")
       }
     }
   }
@@ -816,8 +857,7 @@ Singleton {
     if (busy) return false
     busy = true
     message = ""
-    _writer.command = [script].concat(args)
-    _writer.running = true
+    _writer.startWrite([script].concat(args))
     return true
   }
 

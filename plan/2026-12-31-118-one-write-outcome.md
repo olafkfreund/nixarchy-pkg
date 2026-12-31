@@ -72,9 +72,18 @@ Revert the merge commit.
 
 ## Deviations
 
-None yet.
+None. The general writer now also reports a silent exit with code 0; before, it said "could not read the adapter".
 
 ## Evidence
+
+- 1 red: `nix build path:<old PkgModel.qml with the new tests>#checks.x86_64-linux.qml-tests` → 15 failed, among them the failed start with `busy` still true
+- 1: `nix build .#checks.x86_64-linux.{qml-tests,qml-lint,no-hardcoded-colours,no-text-multiplier,entry-points}` → all pass
+- 1: `bash tests/qml-load.sh` → PASS: plugin QML compiles
+- 2 red: `run.sh <old PkgModel.qml>` with the real Quickshell, headless → after the adapter that does not exist, `busy=true` and every later write refused
+- 2: `run.sh <this branch>` with the real Quickshell, headless → "written", "ended without answering (exit 3)", "could not be started", then "written" again, for both writers; one outcome per option write, `busy=false` after each
+- O1: `test_write_outcome` (answer first, end first, late answer; both writers) → pass
+- O2: `test_write_outcome` (silent, blank, failed start; both writers) and the headless run → pass
+- O3: `test_write_outcome`, `test_option_write_restarted_from_busy_changed`, `test_write_refused_while_applying` → pass
 
 ## Review triage
 
