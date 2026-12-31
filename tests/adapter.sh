@@ -2751,6 +2751,18 @@ printf '#!/bin/sh\n[ "$1" = -un ] && { echo "Bad;User"; exit 0; }\nexec /usr/bin
 out=$(opt62 options refresh)
 check "an invalid user name is refused" jq -e '.ok == false and (.error | contains("invalid user"))' <<<"$out"
 check "and nix was never called" test ! -s "$O62/nix.calls"
+# The names nixarchy-apply takes (its valid_user), and no others.
+# shellcheck disable=SC2016 # the stub's own script
+printf '#!/bin/sh\n[ "$1" = -un ] && { printf "%%s\\n" "$NAME140"; exit 0; }\nexec %s "$@"\n' "$(command -v id)" >"$O62/bin/id"
+for name in Olaf jan.k .Jan _x 9lives a-b; do
+  check "user name $name can refresh options" jq -e '.ok == true' <<<"$(NAME140=$name opt62 options refresh)"
+done
+# shellcheck disable=SC2016 # literal names
+for name in '' 'a b' 'a"b' -x 'ø' 'x$' 'a|b' '${x}'; do
+  : >"$O62/nix.calls"
+  check "user name '$name' is refused" jq -e '.ok == false and (.error | contains("invalid user"))' <<<"$(NAME140=$name opt62 options refresh)"
+  check "and nix was not called for '$name'" test ! -s "$O62/nix.calls"
+done
 rm "$O62/bin/id"
 
 # A second refresh while one runs is refused.
@@ -3091,14 +3103,14 @@ real_id=$(command -v id)
 mkdir -p "$O62/idbin"
 cat >"$O62/idbin/id" <<EOF
 #!/bin/sh
-[ "\$1" = -un ] && { printf 'svc\$\\n'; exit 0; }
+[ "\$1" = -un ] && { printf 'jan.k\\n'; exit 0; }
 exec "$real_id" "\$@"
 EOF
 chmod +x "$O62/idbin/id"
 out=$(PATH="$O62/idbin:$PATH" opt62 options refresh)
-check "user ending in dollar can refresh options" jq -e '.ok == true' <<<"$out"
+check "user with a dot can refresh options" jq -e '.ok == true' <<<"$out"
 PATH="$O62/idbin:$PATH" NIX_MODE=capture scope62 check >/dev/null
-check "user ending in dollar fills home import" grep -qF 'home-manager.users."svc$"' "$O62/generated.nix"
+check "user with a dot fills home import, quoted" grep -qF 'home-manager.users."jan.k"' "$O62/generated.nix"
 opt62 options refresh >/dev/null
 pin=$(sha256sum <"$O62/config/nixarchy/home.nix"); pin=${pin%% *}
 out=$(scope62 apply --pin "home=$pin")
@@ -3125,13 +3137,13 @@ for setting62 in absent true false; do
   # shellcheck disable=SC2016 # jq receives expected through --argjson.
   check "DISCOVER records useGlobalPkgs $setting62" jq -e --argjson expected "$([ "$setting62" = true ] && printf true || printf false)" '.useGlobalPkgs == $expected' <<<"$out"
 done
-# A name ending in `$` comes back quoted from showOption; the prefix must still strip.
+# A name with a dot comes back quoted from showOption; the prefix must still strip.
 discover62d=$(awk '/^readonly DISCOVER=/{f=1; sub(/^readonly DISCOVER=\047/, ""); print; next} f && /^}\047$/ {sub(/\047$/, ""); print; exit} f {print}' "$HERE/bin/nixarchy-pkg")
-discover62d=${discover62d//@USER@/svc\$}
+discover62d=${discover62d//@USER@/jan.k}
 # shellcheck disable=SC2016 # the quoted text is Nix source.
-expr62d="let lib = (import $np62 {}).lib; c0 = lib.evalModules { modules = [ ({ lib, ... }: { options.home-manager.users = lib.mkOption { default = {}; type = lib.types.attrsOf (lib.types.submodule { options.demo = lib.mkOption { default = false; }; }); }; options.home-manager.useGlobalPkgs = lib.mkOption { type = lib.types.bool; }; config.home-manager.users.\"svc\\\$\" = {}; config.home-manager.useGlobalPkgs = true; }) ]; }; c = c0 // { pkgs = { inherit lib; }; }; in ($discover62d) c"
+expr62d="let lib = (import $np62 {}).lib; c0 = lib.evalModules { modules = [ ({ lib, ... }: { options.home-manager.users = lib.mkOption { default = {}; type = lib.types.attrsOf (lib.types.submodule { options.demo = lib.mkOption { default = false; }; }); }; options.home-manager.useGlobalPkgs = lib.mkOption { type = lib.types.bool; }; config.home-manager.users.\"jan.k\" = {}; config.home-manager.useGlobalPkgs = true; }) ]; }; c = c0 // { pkgs = { inherit lib; }; }; in ($discover62d) c"
 out=$(nix eval --impure --json --expr "$expr62d" 2>/dev/null || printf '{}')
-check "DISCOVER strips the prefix for a user ending in dollar" jq -e '.perUser == true and ([.home[].name] | index("demo") != null)' <<<"$out"
+check "DISCOVER strips the prefix for a user with a dot" jq -e '.perUser == true and ([.home[].name] | index("demo") != null)' <<<"$out"
 mkdir -p "$O62/apply-only"
 cp "$O62/bin/nixarchy-apply" "$O62/apply-only/nixarchy-apply"
 cat >"$O62/check-flake/flake.nix" <<EOF
@@ -3271,6 +3283,9 @@ check "keep renders owner" jq -e '.verdict == "fails" or .verdict == "evaluates"
 check "keep imports owner" grep -q 'home-manager.users."alice"' "$O62/generated.nix"
 check "keep uses flake home" cmp -s "$O62/generated-home.nix" "$A103/fl/nixarchy/home.nix"
 check "keep does not use caller home" not cmp -s "$O62/generated-home.nix" "$A103/cfg/nixarchy/home.nix"
+scene103 .Jan seed
+NIX_MODE=capture own103 plan check >/dev/null
+check "keep imports an owner nixarchy accepts" grep -qF 'home-manager.users.".Jan"' "$O62/generated.nix"
 scene103 alice absent
 rm -f "$O62/generated.nix" "$O62/generated-home.nix"
 NIX_MODE=capture own103 plan check >/dev/null

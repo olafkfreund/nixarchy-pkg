@@ -77,8 +77,11 @@ readonly CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/nixarchy"
 readonly CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/nixarchy"
 readonly APPS="$CONFIG_DIR/apps.nix"
 readonly HOME_NIX="$CONFIG_DIR/home.nix"
-# shellcheck disable=SC2016  # the $ is a regex anchor, not an expansion
-readonly USER_RE='^[a-z_][a-z0-9_-]*[$]?$'
+# nixarchy-apply's own rule: a name goes into Nix text, so nothing that needs escaping.
+valid_user() {
+  local LC_ALL=C
+  [[ $1 =~ ^[a-zA-Z0-9_.][a-zA-Z0-9_.-]*$ ]]
+}
 readonly NO_HOME_TEMPLATE="nixarchy's home template is not installed (/etc/nixarchy/home-apps-template.nix); update nixarchy"
 readonly SERVICES="$CONFIG_DIR/services.nix"
 readonly INDEX="$CACHE_DIR/index.tsv"
@@ -1996,7 +1999,7 @@ cmd_options_refresh() {
   host=$(uname -n)
   [ -f "$flake/flake.nix" ] || die "no flake at $flake"
   user=$(id -un)
-  [[ $user =~ $USER_RE ]] || die "invalid user name: $user"
+  valid_user "$user" || die "invalid user name: $user"
   mkdir -p "$STATE_DIR" || die "cannot create $STATE_DIR"
   exec 6>>"$STATE_DIR/pkg-options.lock" || die "cannot open the options lock"
   flock -n 6 || die "options are already being read"
@@ -2207,7 +2210,7 @@ cmd_check() {
   done
   rm -f "$cb/nixarchy-apps.nix" || die "cannot replace $cb/nixarchy-apps.nix"
   if [ -n "$render_user" ]; then
-    [[ $render_user =~ $USER_RE ]] || die "invalid user name: $render_user"
+    valid_user "$render_user" || die "invalid user name: $render_user"
     sed -e "s|@USER@|$render_user|g" -e "s|@IMPORTS@|$imports|g" "$tpl" >"$cb/nixarchy-apps.nix" \
       || die "cannot write $cb/nixarchy-apps.nix"
   else

@@ -45,13 +45,16 @@
     # dictation.enable = true;  #@ dictation  # Hold F9 to dictate, or toggle with Super+Ctrl+X. Downloads a ~150 MB whisper model on first activation, into your own data directory rather than the store. `~/.config/voxtype/config.toml` is seeded once and is then yours to edit. 
     #   dictation.settings = { };  #@ dictation.settings
     # gemini-cli.enable = true;  #@ gemini-cli
+    # hex.enable = true;  #@ hex  # Dictation by Anomaly. Choose it in Setup > Dictation > Engine, which turns this on and downloads its speech model.
     # hey-cli.enable = true;  #@ hey-cli
     # lm-studio.enable = true;  #@ lm-studio  # unfree
+    # offline-voice.enable = true;  #@ offline-voice  # Lets Omarchy's assistant speak English and hear 14 languages on this machine, with no voice server. About 415 MB.
+    # omarchy-dictation.enable = true;  #@ omarchy-dictation  # Dictation that runs on this machine only. Choose it in Setup > Dictation > Engine, which turns this on. About 480 MB.
     # omarchy-voice.enable = true;  #@ omarchy-voice  # Speech into desktop actions. 7.2 GiB installed, most of it whisper and the Piper voice models. Desktop control, the wake word and notification logging each start off; turn on what you want in `programs.omarchy-voice`. 
     #   omarchy-voice.settings = { };  #@ omarchy-voice.settings
     # openclaw.enable = true;  #@ openclaw
     # opencode.enable = true;  #@ opencode
-    # superwhisper.enable = true;  #@ superwhisper  # unfree — Installs only after you choose it in Setup > Default > Dictation. Proprietary software; enable allowUnfree to use it.
+    # superwhisper.enable = true;  #@ superwhisper  # unfree — Installs only after you choose it as the dictation engine in Setup. Proprietary software; enable allowUnfree to use it.
     # t3-code.enable = true;  #@ t3-code
 
   # ── Media ───────────────────────────────────────────────────────

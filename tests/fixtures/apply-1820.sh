@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034 # a cut-down copy: what read these is not in it.
-# Test fake of nixarchy-apply at nixarchy 2731c9cc (after #1829) (modules/apps.nix). The block
+# Test fake of nixarchy-apply at nixarchy d03c703 (modules/apps.nix). The block
 # from select_home_src() to the end of home_decide() is copied verbatim, and
 # tests/adapter.sh diffs it against the installed apply when there is one. The
 # part loop, the --release-home label and the --home-plan arm are stand-ins
@@ -55,7 +55,8 @@ classify_home() {
 }
 
 valid_user() {
-  [[ $1 =~ ^[a-z_][a-z0-9_-]*[$]?$ ]]
+  local LC_ALL=C
+  [[ $1 =~ ^[a-zA-Z0-9_.][a-zA-Z0-9_.-]*$ ]]
 }
 
 read_owner() {
