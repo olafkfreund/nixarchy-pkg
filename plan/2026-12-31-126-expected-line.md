@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 issue: 126
 coders:
   1: claude # independent of the other two issues, with its own check
