@@ -29,7 +29,9 @@ TestCase {
   // next one's starting state: put back what the cases touch.
   function resetModel() {
     var m = PkgModel
-    m._writer.running = false; m._writer.command = []
+    if (m._writer.running) m._writer.complete("{}")
+    if (m._optWriter.running) m._optWriter.complete("{}")
+    m._writer.command = []
     m._apply.running = false; m._applyTerm.running = false
     m._check.running = false; m._reader.running = false
     m._pending.running = false; m._inspector.running = false
@@ -207,10 +209,10 @@ TestCase {
     pkg.inspected = { ok: true, ref: "github:o/r", rows: [] }
     search.text = "github:o/r"
     search.text = pkg.beginNaming(); search.text = "myname"
-    pkg.busy = true
+    verify(pkg.write(["toggle", "app", "a"]))
     keyClick(Qt.Key_Return)
     compare(pkg.naming, true); compare(search.text, "myname")
-    pkg.busy = false
+    pkg._writer.complete("{}")
     keyClick(Qt.Key_Return)
     compare(pkg.naming, false); compare(search.text, "")
     compare(pkg._writer.command.slice(1).join(" "), "flake add myname github:o/r")
@@ -269,7 +271,8 @@ TestCase {
   }
   function test_s3_work_outlives_the_menu() {
     fresh()
-    pkg.applying = true; pkg._apply.running = true; pkg._writer.running = true
+    verify(pkg.write(["toggle", "app", "a"]))
+    pkg.applying = true; pkg._apply.running = true
     panel.contentItem.parent = null; menu.destroy(); menu = null
     wait(30)
     compare(PkgModel._apply.running, true); compare(PkgModel._writer.running, true)
@@ -635,9 +638,15 @@ TestCase {
   }
   // An answer from before a write or a refresh says what is no longer true.
   function test_find_drops_an_answer_from_before_data() {
-    return [{ tag: "an option write", ask: () => pkg._optWriter.deliver(JSON.stringify({ ok: true })) },
+    return [{ tag: "an option write", ask: () => {
+              verify(pkg.writeOption(["x", "opt", "set"], "p.q", "system"))
+              pkg._optWriter.complete('{"ok":true}')
+            } },
             { tag: "an options refresh", ask: () => { pkg.refreshOptions(); pkg._optionsRefresh.deliver(JSON.stringify({ ok: true, source: "flake" })) } },
-            { tag: "a finished write", ask: () => pkg._writer.deliver(JSON.stringify(foundState())) },
+            { tag: "a finished write", ask: () => {
+              verify(pkg.write(["toggle", "app", "a"]))
+              pkg._writer.complete(JSON.stringify(foundState()))
+            } },
             { tag: "an index rebuild", ask: () => pkg._reindexer.deliver(JSON.stringify({ ok: true, indexStale: false })) },
             { tag: "leaving and coming back", ask: () => { pkg.showTab("Options"); pkg.showTab("Find"); search.text = "foo"; pkg.runSearch() }, empties: true }]
   }

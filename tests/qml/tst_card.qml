@@ -646,7 +646,7 @@ TestCase {
   }
   function writeAndAnswer(args, answer) {
     verify(realModel.write(args))
-    realModel._writer.deliver(answer)
+    realModel._writer.complete(answer)
     wait(50)
   }
 
@@ -675,7 +675,7 @@ TestCase {
       realModel.cursor = 2
       verify(realModel.write(["toggle", "app", "a2"]))
       realModel.cursor = 4
-      realModel._writer.deliver(st(6, 2))
+      realModel._writer.complete(st(6, 2))
       wait(50)
       compare(realModel.cursor, 4)
       compare(realList().currentIndex, 4)
