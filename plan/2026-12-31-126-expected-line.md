@@ -37,8 +37,8 @@ dependencies: []
 - **What is compared:** the whole physical line, byte for byte, leading spaces included, without its line ending. The line is the first one that ends in `#@opt <path>`: the one `opt replace` rewrites and nixarchy's `nixarchy-opt-remove` deletes. A commented scaffold line counts as a line too.
 - **Where:** after `begin_write`, so under the lock, and before `guard`, so a refusal has nothing to undo.
 - **The answer:** `{"ok": false, "error": "the line for <path> in <file> changed since it was read. Nothing was changed."}`. If the marked line is gone, the text says that it is no longer there.
-- **Exit status stays 0.** The issue asks for a non-zero exit. Every answer of this adapter is one JSON object with exit 0, callers are told to read `ok`, and the tests assert it. One command that differs would break that rule for everybody.
-- `opt remove` with `--expect` takes exactly one path, because one line cannot describe several.
+- **Exit status stays 0.** The issue asks for a non-zero exit. Every answer of this adapter is one JSON object with exit 0, callers are told to read `ok`, and the tests assert it. One case that differs would break that rule for everybody. A test asserts the status itself.
+- `opt remove` with `--expect` takes exactly one path, because one line cannot describe several, and refuses a path that `valid_path` refuses: the remover reads backslashes in a path as escapes, so it could delete another line than the one compared. Without the option both stay as they are.
 - `--expect` without a value is an error. An empty value is allowed and never matches.
 - The usage line of `opt replace` keeps its beginning, `usage: nixarchy-pkg opt replace <path> <nix-value>`: nixarchy-microvm looks for `usage: nixarchy-pkg opt replace` to detect the command.
 
@@ -50,14 +50,14 @@ Risk: a person who edits the file by hand does not take the lock, so an edit in 
 
 | Outcome | Proven by | When |
 |---|---|---|
-| O1 A changed or missing line stops the write | new tests for both commands and both scopes: `ok` false, text, file byte for byte the same, no write left open | pre-merge |
+| O1 A changed or missing line stops the write | new tests for both commands and both scopes: `ok` false, text, exit 0, file byte for byte the same, no write left open; for both commands, a line that changes while the command waits for the lock is refused and the newer line stays | pre-merge |
 | O2 A matching line goes through | new tests, with a line that holds quotes, a backslash and `$`; and a scaffold line | pre-merge |
 | O3 Without the option as before | the existing tests, unchanged | pre-merge |
 | O4 Usage names the option | new tests for `opt replace` and `opt remove` without arguments | pre-merge |
 
 ## Steps
 
-1. `tests/adapter.sh` ("opt replace" section and a new one for `opt remove`): write the tests, see them fail. Then `bin/nixarchy-pkg` (`cmd_opt`, `cmd_opt_replace`, the header comment): parse the option once, and one helper that reads the first marked line and refuses. Read the marker the way `has_opt` does, as a string through the environment and never as a pattern. `docs/manual/from-a-terminal.md` and `AGENTS.md`: the option in the command tables, one example in the manual, and one row in the "When it refuses" table. → verify by the new section, then `bash tests/adapter.sh` in parallel parts, `shellcheck`
+1. `tests/adapter.sh` ("opt replace" section and a new one for `opt remove`): write the tests, see them fail. The waiting test holds the shared lock with the suite's lock-holder fixture and uses its remover stub, so it runs in CI too. A path with a backslash is refused with `--expect` and both candidate lines stay. Then `bin/nixarchy-pkg` (`cmd_opt`, `cmd_opt_replace`, the header comment): parse the option once, and one helper that reads the first marked line and refuses. Read the marker the way `has_opt` does, as a string through the environment and never as a pattern. `docs/manual/from-a-terminal.md` and `AGENTS.md`: the option in the command tables, one example in the manual, and one row in the "When it refuses" table. → verify by the new section, then `bash tests/adapter.sh` in parallel parts, `shellcheck`
    Deps: none
    Traps: build JSON with `jq`; `die` never inside `$(...)`; under `pipefail` a reader that finds nothing must not end the script; tests that need `nixarchy-opt-remove` use the existing `wcheck`, since CI has no nixarchy writers; `opt remove` may take several paths today and must keep doing so without the option.
    Skills: none
@@ -81,3 +81,8 @@ None yet.
 ## Evidence
 
 ## Review triage
+
+- codex-plan r1: 3 findings
+- codex-plan r1 F1 [blocker] with a backslash in the path, the guard and the remover can pick different lines => fixed (plan/2026-12-31-126-expected-line.md)
+- codex-plan r1 F2 [blocker] the tests would pass with the comparison outside the lock => fixed (plan/2026-12-31-126-expected-line.md)
+- codex-plan r1 F3 the exit status needs a decision and a test => fixed (plan/2026-12-31-126-expected-line.md)
