@@ -65,6 +65,7 @@ TestCase {
 
   function init() {
     if (form.open) form.finish()
+    var d = describeProc(); if (d) { d.running = false; d.failNextStart = false }
     fakeModel.applying = false; fakeModel.busy = false
     if (PkgModel._optWriter.running) PkgModel._optWriter.complete("{}")
     PkgModel._optWriter.command = []
@@ -176,6 +177,7 @@ TestCase {
     form.commit()
     verify(form.awaitingConcrete)
     describeProc().deliver('{broken')
+    compare(form.error, "could not read that option")
     compare(form.awaitingConcrete, false)
     compare(form.concreteValue, null)
     compare(form.path, "users.users.<name>.shell")
@@ -291,9 +293,55 @@ TestCase {
   function test_escape_closes_a_form_whose_describe_died() {
     form.begin({ path: "services.tailscale.enable" })
     describeProc().finish(1)
-    tryVerify(function () { return form.error.length > 0 })
+    tryCompare(form, "error", "the adapter ended without answering (exit 1); that option could not be read")
     keyClick(Qt.Key_Escape)
     verify(!form.open)
+  }
+
+  readonly property string startError: "the adapter could not be started; that option could not be read"
+
+  // A failed start sends no exit (#143).
+  function test_describe_that_cannot_start() {
+    describeProc().failNextStart = true
+    form.begin({ path: "p.q" })
+    describeProc().failToStart()
+    tryCompare(form, "error", startError)
+    form.begin({ path: "p.q" })
+    describeProc().complete('{"ok":true,"path":"p.q","widget":"boolean","default":"false"}')
+    wait(20)
+    compare(form.error, "")
+    compare(form.option.path, "p.q")
+  }
+
+  function test_concrete_describe_that_cannot_start() {
+    var field = openTemplate("users.users.<name>.shell")
+    field.text = "alice"; form.boolValue = true; form.touched = true
+    describeProc().failNextStart = true
+    form.commit()
+    verify(form.awaitingConcrete)
+    describeProc().failToStart()
+    tryCompare(form, "error", startError)
+    verify(!form.awaitingConcrete)
+    compare(form.path, "users.users.<name>.shell")
+    verify(openTemplate("users.users.<name>.shell") !== undefined)
+    compare(form.error, "")
+    compare(form.option.path, "users.users.<name>.shell")
+  }
+
+  function test_closed_form_stays_silent_when_describe_cannot_start() {
+    describeProc().failNextStart = true
+    form.begin({ path: "p.q" })
+    describeProc().failToStart()
+    form.finish()
+    wait(20)
+    compare(form.error, "")
+  }
+
+  // The real order: the answer or the exit first, then runningChanged.
+  function test_describe_that_exits_without_an_answer() {
+    form.begin({ path: "p.q" })
+    describeProc().complete(null, 3)
+    tryCompare(form, "error", "the adapter ended without answering (exit 3); that option could not be read")
   }
 
   // The write belongs to the model, so a form that goes away mid-write cannot
@@ -853,7 +901,7 @@ TestCase {
     form.commit()
     describeProc().finish(1)
     tryCompare(form, "awaitingConcrete", false)
-    compare(form.concreteValue, null); compare(form.path, "users.users.<name>.shell"); verify(form.error.length > 0)
+    compare(form.concreteValue, null); compare(form.path, "users.users.<name>.shell"); compare(form.error, "the adapter ended without answering (exit 1); that option could not be read")
     keyClick(Qt.Key_Return)
     compare(writeProcess().command.length, 0)
   }
