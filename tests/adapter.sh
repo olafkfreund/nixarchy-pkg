@@ -2853,6 +2853,133 @@ if [ -f /etc/nixarchy/home-apps-template.nix ]; then
 else
   echo "  skip  template fixture vs /etc (no /etc/nixarchy/home-apps-template.nix here)"
 fi
+echo "opt --expect (#126)"
+# Both scopes need the user-scope fixture above, so this borrows it and puts its
+# files back. The remover here is a stub: CI has no nixarchy writers.
+cp -r "$O62/config" "$O62/config.before"
+E126=$(mktemp -d)
+cat >"$E126/nixarchy-opt-remove" <<'EOS'
+#!/usr/bin/env bash
+file=$XDG_CONFIG_HOME/nixarchy/apps.nix
+if [ "$1" = --home ]; then file=$XDG_CONFIG_HOME/nixarchy/home.nix; shift; fi
+for path in "$@"; do
+  P=$path awk 'BEGIN { m = "#@opt " ENVIRON["P"] }
+    !done && length($0) >= length(m) && substr($0, length($0) - length(m) + 1) == m { done = 1; next }
+    { print }' "$file" >"$file.new" && cat "$file.new" >"$file"
+done
+EOS
+# Says when the adapter asks for the lock, then asks for it.
+printf '#!/usr/bin/env bash\n[ "$*" != "-w 5 9" ] || touch "%s/asked"\nexec "%s" "$@"\n' "$E126" "$(command -v flock)" >"$E126/flock"
+chmod +x "$E126/nixarchy-opt-remove" "$E126/flock"
+run126() { env PATH="$E126:$O62/bin:$FIXSTUB:$PATH" XDG_CONFIG_HOME="$O62/config" XDG_STATE_HOME="$O62/state" \
+  XDG_CACHE_HOME="$O62/cache" NIXARCHY_FLAKE="$O62/fl" NIXARCHY_HOME_TEMPLATE="$HERE/tests/fixtures/home-apps-template.nix" "$ADAPTER" "$@"; }
+# A string with a quote, a backslash and a $: what a comparison must not read.
+# shellcheck disable=SC2016 # literal text, on purpose
+OLD126='  programs.x.y = "a\"b\\c$d";  #@opt programs.x.y'
+SCAFFOLD126='  # programs.x.z = ;  #@opt programs.x.z'
+seed126() { printf '{ ... }:\n{\n%s\n%s\n}\n' "$OLD126" "$SCAFFOLD126" >"$F126"; }
+# refused126 WHAT TEXT ARGS... -- one answer, exit 0, nothing touched.
+refused126() {
+  local what=$1 text=$2 before rc=0; shift 2
+  before=$(md5sum <"$F126")
+  out=$(run126 "$@") || rc=$?
+  # shellcheck disable=SC2016 # jq variables
+  check "$what is refused" jq -e --arg t "$text" '.ok == false and .error == $t' <<<"$out"
+  check "$what exits 0" test "$rc" = 0
+  check "$what leaves the file" test "$(md5sum <"$F126")" = "$before"
+  check "$what leaves no write open" test ! -e "$O62/state/nixarchy/pkg-recovery/open"
+}
+
+for scope in system user; do
+  F126=$O62/config/nixarchy/apps.nix
+  [ "$scope" = system ] || F126=$O62/config/nixarchy/home.nix
+  changed="the line for programs.x.y in $F126 changed since it was read. Nothing was changed."
+  gone="the line for programs.q in $F126 is no longer there. Nothing was changed."
+  seed126
+  refused126 "$scope replace of a changed line" "$changed" \
+    opt replace --scope "$scope" programs.x.y '"n"' --expect "${OLD126# }"
+  refused126 "$scope remove of a changed line" "$changed" \
+    opt remove --scope "$scope" programs.x.y --expect "$OLD126 "
+  refused126 "$scope replace with an empty expected line" "$changed" \
+    opt replace --scope "$scope" programs.x.y '"n"' --expect ''
+  refused126 "$scope replace of a missing line" "$gone" \
+    opt replace --scope "$scope" programs.q '"n"' --expect "$OLD126"
+  refused126 "$scope remove of a missing line" "$gone" \
+    opt remove --scope "$scope" programs.q --expect="$OLD126"
+  # Nix still parses a NUL in a comment, and bash would drop it.
+  printf '{ ... }:\n{\n  a.b = 1; /* \0 */ #@opt a.b\n}\n' >"$F126"
+  refused126 "$scope replace of a line with a new NUL byte" "${changed/programs.x.y/a.b}" \
+    opt replace --scope "$scope" a.b 2 --expect '  a.b = 1; /*  */ #@opt a.b'
+  seed126
+
+  out=$(run126 opt replace --expect "$OLD126" --scope "$scope" programs.x.y '"n"')
+  check "$scope replace of the expected line goes through" jq -e '.ok == true' <<<"$out"
+  check "$scope and writes the value" grep -qxF '  programs.x.y = "n";  #@opt programs.x.y' "$F126"
+  seed126
+  run126 opt remove --scope "$scope" programs.x.y --expect="$OLD126" >/dev/null
+  check "$scope remove of the expected line goes through" not grep -qF '#@opt programs.x.y' "$F126"
+  run126 opt remove --scope "$scope" programs.x.z --expect "$SCAFFOLD126" >/dev/null
+  check "$scope a scaffold line can be the expected one" not grep -qF '#@opt programs.x.z' "$F126"
+done
+
+F126=$O62/config/nixarchy/apps.nix
+rm "$F126"
+for action in replace remove; do
+  args=(opt "$action" programs.x.y); [ "$action" = remove ] || args+=('"n"')
+  check "$action says so when the whole file is gone" jq -e '.ok == false and (.error | contains("is no longer there"))' \
+    <<<"$(run126 "${args[@]}" --expect "$OLD126")"
+done
+seed126
+refused126 "opt set with --expect" "opt set does not take --expect. Nothing was changed." \
+  opt set programs.new 1 --expect "$OLD126"
+refused126 "--expect without a value" "--expect needs a value" opt remove programs.x.y --expect
+refused126 "remove of two paths with --expect" "opt remove --expect takes exactly one path" \
+  opt remove programs.x.y programs.x.z --expect "$OLD126"
+# The remover reads "\t" in a path as a tab, so it could delete the other line.
+BS126='x."a\tb"'
+printf '{ ... }:\n{\n  x."a\tb" = 1;  #@opt x."a\tb"\n  %s = 2;  #@opt %s\n}\n' "$BS126" "$BS126" >"$F126"
+refused126 "a path with a backslash and --expect" "'$BS126' is not an option path" \
+  opt remove "$BS126" --expect "  $BS126 = 2;  #@opt $BS126"
+
+# The comparison is under the lock: a line that changes while the command waits
+# for it is refused, and the newer line stays.
+NEW126='  programs.x.y = "newer";  #@opt programs.x.y'
+mkdir -p "$O62/state/nixarchy/applied"
+for action in replace remove; do
+  seed126; rm -f "$E126/held" "$E126/asked"
+  args=(opt "$action" programs.x.y)
+  [ "$action" = remove ] || args+=('"n"')
+  ( flock 9; touch "$E126/held"; exec sleep 15 ) 9>"$O62/state/nixarchy/applied/lock" & lockpid=$!
+  i=0
+  while [ ! -e "$E126/held" ] && [ "$i" -lt 50 ]; do sleep 0.1; i=$((i + 1)); done
+  run126 "${args[@]}" --expect "$OLD126" >"$E126/out" & waiter=$!
+  i=0
+  while [ ! -e "$E126/asked" ] && [ "$i" -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
+  check "$action was waiting for the lock" test -e "$E126/asked"
+  printf '{ ... }:\n{\n%s\n}\n' "$NEW126" >"$F126"
+  kill "$lockpid" 2>/dev/null || true; wait "$lockpid" 2>/dev/null || true
+  wait "$waiter" || true
+  check "$action refuses a line that changed while it waited" \
+    jq -e '.ok == false and (.error | contains("changed since it was read"))' "$E126/out"
+  check "$action keeps the newer line" grep -qxF "$NEW126" "$F126"
+done
+
+for action in replace remove; do
+  # shellcheck disable=SC2016 # jq variables
+  check "opt $action usage names --expect" \
+    jq -e --arg u "usage: nixarchy-pkg opt $action <path>" '(.error | startswith($u)) and (.error | contains("--expect <line>"))' \
+    <<<"$(run126 opt "$action")"
+done
+
+seed126
+run126 opt remove programs.x.y programs.x.z >/dev/null
+check "without --expect, remove still takes several paths" not grep -qF '#@opt' "$F126"
+seed126
+out=$(env XDG_CONFIG_HOME="$O62/config" XDG_STATE_HOME="$O62/state" "$ADAPTER" opt remove programs.x.y --expect "$OLD126")
+wcheck "nixarchy-opt-remove deletes the compared line" not grep -qF '#@opt programs.x.y' "$F126"
+
+rm -rf "$E126" "$O62/config"
+mv "$O62/config.before" "$O62/config"
 # A selection file alone must not enable a part missing from installed apply.
 cp "$O62/bin/nixarchy-apply" "$O62/apply-with-home"
 sed -i 's/ flatsnap home;/ flatsnap;/' "$O62/bin/nixarchy-apply"
