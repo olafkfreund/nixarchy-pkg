@@ -18,7 +18,7 @@ The Quickshell version in use sends the answer, the exit and `runningChanged` in
 
 ## Proposed outcome
 
-- **O1.** A write that has an answer reports exactly that answer once, whichever order the answer and the exit arrive in.
+- **O1.** A write that has an answer reports exactly that answer once, whether the answer or the exit comes first. An answer that comes only after the write was already reported as failed is not reported again; the panel then reads the files afresh.
 - **O2.** A write whose adapter dies without an answer, or cannot be started, reports one failure and leaves the panel usable.
 - **O3.** No second write and no apply starts before the first write has ended and its answer is read, and nothing left over from an old write ends a newer one.
 

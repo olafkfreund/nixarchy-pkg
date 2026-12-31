@@ -20,7 +20,9 @@ Rules:
 
 An empty or blank answer counts as no answer.
 
-`busy` is cleared in the outcome handler and nowhere else, before the handler does anything that may start another write.
+`busy` is cleared in the outcome handler and nowhere else, before the handler does anything that may start another write. Clearing it can itself start one, through a `busyChanged` listener, so the option handler copies its path and scope before it clears `busy` and reports with the copies.
+
+`writeOption()` refuses while `busy` or `applying` is set, before it touches the state of the running request, and returns whether it started, like `write()`. Today only the form checks, so another caller could overwrite the running request's path.
 
 What the person reads without an answer: "the adapter could not be started" when there is no exit code, otherwise "the adapter ended without answering (exit N)"; both continue with "; nothing is known to be written", as today.
 
@@ -41,6 +43,6 @@ Quickshell facts this rests on, from `src/io/process.cpp` of the locked version:
 
 ## Verification
 
-- O1: tests that deliver answer then end, and end then answer, for both writers, and count outcomes; a real Quickshell run.
+- O1: tests for both writers that count outcomes: answer then end; end then answer before the delayed call; answer after the delayed call, which gives one failure, one refresh and no second outcome. A real Quickshell run.
 - O2: tests for exit without answer, blank answer and `runningChanged` alone, for both writers; a real Quickshell run with a command that does not exist.
-- O3: tests that a write and both apply routes are refused until the process ended and the answer is read; a write started from an outcome handler is not released by the old request.
+- O3: tests that a write and both apply routes are refused until the process ended and the answer is read; a write started from an outcome handler or from `busyChanged` is not released by the old request, and two option writes with different paths each report their own path, scope and result; `writeOption()` called while either writer runs is refused and the first request still ends with its own result.
