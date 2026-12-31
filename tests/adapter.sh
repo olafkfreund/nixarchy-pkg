@@ -2753,7 +2753,7 @@ check "an invalid user name is refused" jq -e '.ok == false and (.error | contai
 check "and nix was never called" test ! -s "$O62/nix.calls"
 # The names nixarchy-apply takes (its valid_user), and no others.
 # shellcheck disable=SC2016 # the stub's own script
-printf '#!/bin/sh\n[ "$1" = -un ] && { printf "%%s\\n" "$NAME140"; exit 0; }\nexec /usr/bin/env id "$@"\n' >"$O62/bin/id"
+printf '#!/bin/sh\n[ "$1" = -un ] && { printf "%%s\\n" "$NAME140"; exit 0; }\nexec %s "$@"\n' "$(command -v id)" >"$O62/bin/id"
 for name in Olaf jan.k .Jan _x 9lives a-b; do
   check "user name $name can refresh options" jq -e '.ok == true' <<<"$(NAME140=$name opt62 options refresh)"
 done

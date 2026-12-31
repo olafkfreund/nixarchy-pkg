@@ -71,10 +71,13 @@ None.
 - 1 red: `bash tests/adapter.sh` with the old rule and the new tests → 11 fail: four accepted names, `ø` and `x$`, the quoted name and the owner `.Jan`
 - 1: `nix build .#checks.x86_64-linux.{shellcheck,adapter}` → both pass
 - O1: the same tests with the new rule → pass
-- O2: `NIXARCHY_PKG_TEST_OFFLINE=1 bash tests/adapter.sh` on this machine → all passed
+- O2: `bash tests/adapter.sh` on this machine, online → all passed
 
 ## Review triage
 
 - codex-plan r1: 2 findings
 - codex-plan r1 F1 [blocker] two existing tests require the opposite for `svc$` => fixed (plan/2026-12-31-140-follow-nixarchy.md)
 - codex-plan r1 F2 the consequence for an older nixarchy is not stated => fixed (plan/2026-12-31-140-follow-nixarchy.md)
+- codex-diff r1: 2 findings
+- codex-diff r1 F1 O2 was recorded from an offline run => fixed (plan/2026-12-31-140-follow-nixarchy.md)
+- codex-diff r1 F2 the fake id calls itself for any other argument => fixed (tests/adapter.sh)
