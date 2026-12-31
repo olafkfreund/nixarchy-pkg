@@ -121,9 +121,22 @@ Revert the merge.
 
 ## Deviations
 
-None yet.
+- The guest's key repeat is off while it records. At 3840x2160 it draws so slowly that held keys repeated ("goooogllle"). The old value is put back with the old screen.
+- Two waits in the shared scene list are longer (`queued`, `apply`), so that the queue count has caught up. The tour uses the same list.
+- The risky scene zooms to 1.08 only: more cuts off the end of the warning.
 
 ## Evidence
+
+- 1: `shellcheck tools/record-tour.sh` → no findings
+- 1: `record-tour.sh pkgvideo video` with an unknown key in the first scene → exit 1, no files left, the guest back at 1280x800 scale 1 and key repeat 40
+- 2: `tools/record-tour.sh pkgvideo video` → exit 0, 60.2 s, the guest back at 1280x800 scale 1 and key repeat 40
+- 2: docs/img/showcase.mp4
+- 2: docs/img/showcase-poster.png
+- 3: `link check on docs/index.md, README.md and assets/showcase/README.md` → 47 local targets, 0 missing
+- O1: `ffprobe docs/img/showcase.mp4` → h264, 1920x1080, 30 fps, 60.23 s, 4,966,309 bytes
+- O2: `a frame every 2 seconds, looked at` → title, seven scenes and end card, each with its caption; nothing of the host; the apply is only asked for
+- O3: `jekyll build, then the home page in headless Chromium` → plays: 11.0 s played after 11 s, 946x532, no error
+- O4: `ffprobe -v trace docs/img/showcase.mp4` → yuv420p, and the order is ftyp, moov, mdat
 
 ## Review triage
 

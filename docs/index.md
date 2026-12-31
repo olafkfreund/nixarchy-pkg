@@ -15,7 +15,7 @@ it rolls back.
        aria-label="A captioned tour of the menu, without sound. It opens over the desktop, lists an app above its package, explains a risky package, queues a package, shows an option form and what a flake offers, and asks before it applies">
   <source src="img/showcase.mp4" type="video/mp4">
   <!-- A link, not an <img>: an image here is fetched even when the video
-       plays, and the gif is much larger than the webm. -->
+       plays, and the gif is not needed then. -->
   <a href="img/tour.gif">Watch the tour as a GIF</a>
 </video>
 <ul class="links">

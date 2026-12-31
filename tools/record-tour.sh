@@ -283,7 +283,15 @@ tour() {
 screen() {
   guest "hyprctl eval 'hl.config({ input = { repeat_rate = $3 } })' >/dev/null
     hyprctl eval 'hl.monitor({ output = \"Virtual-1\", mode = \"$1\", position = \"auto\", scale = $2 })' >/dev/null; sleep 2
-    hyprctl monitors -j | jq -e '.[0] | \"\(.width)x\(.height) \(.scale)\" == \"${1%@*} $2\"' >/dev/null" || die "the guest's screen did not change to $1"
+    hyprctl monitors -j | jq -e --arg m '${1%@*}' '.[0] | \"\(.width)x\(.height)\" == \$m and .scale == $2' >/dev/null"
+}
+restore() {
+  local jobs; jobs=$(jobs -p) # encoders left over from a failed take
+  # shellcheck disable=SC2086 # one word for each
+  [ -z "$jobs" ] || { kill $jobs; wait; } 2>/dev/null || true
+  # shellcheck disable=SC2086
+  screen $BEFORE || say "the guest keeps its large screen"
+  rm -rf "$WORK"
 }
 
 # clip NAME SECONDS CAPTION INPUT-OPTIONS... -- FILTER
@@ -293,7 +301,7 @@ clip() {
   while [ "$1" != -- ]; do in+=("$1"); shift; done
   printf %s "$caption" >"$WORK/$name.txt"
   ffmpeg -nostdin -y -v error -loop 1 -framerate 30 -i "$WORK/backdrop.png" "${in[@]}" -filter_complex "$2;
-    [v]drawtext=fontfile='$FONT':textfile='$WORK/$name.txt':fontcolor=#ebdbb2:fontsize=48:x=(w-tw)/2:y=52,
+    [v]drawtext=fontfile='$FONT':textfile='$WORK/$name.txt':fontcolor=#ebdbb2:fontsize=48:borderw=4:bordercolor=#1d2021:x=(w-tw)/2:y=52,
     fade=in:d=0.25,fade=out:st=$(awk "BEGIN {print $seconds - 0.25}"):d=0.25,format=yuv420p[o]" \
     -map '[o]' -t "$seconds" -r 30 -c:v libx264 -preset medium -crf 20 -threads 4 "$WORK/$name.mp4" &
   CLIPS+=($!)
@@ -313,11 +321,16 @@ video() {
   # shellcheck disable=SC2016 # expands in the guest
   FONT=$(guest 'readlink -f "$(fc-match -f "%{file}" monospace)"'); [ -r "$FONT" ] || die "cannot read the guest's font: $FONT"
   # More pixels than 1080p needs, so that a zoom stays sharp.
-  trap 'screen 1280x800@74.99 1 40 || say "the guest keeps its large screen"; rm -rf "$WORK"' EXIT
-  screen 3840x2160@60 3 0; CARD="179,79 922x562"; GRIM=(-l 1); SLOW=2
+  BEFORE=$(guest 'hyprctl monitors -j | jq -r ".[0] | \"\(.width)x\(.height)@\(.refreshRate) \(.scale)\"" | tr "\n" " "; hyprctl getoption -j input:repeat_rate | jq .int')
+  [[ "$BEFORE" =~ ^[0-9]+x[0-9]+@[0-9.]+\ [0-9.]+\ [0-9]+$ ]] || die "cannot read the guest's screen: $BEFORE"
+  trap restore EXIT
+  screen 3840x2160@60 3 0 || die "the guest's screen did not change"
+  CARD="179,79 922x562"; GRIM=(-l 1); SLOW=2
   guest "hyprctl dispatch 'hl.dsp.cursor.move({ x = 1279, y = 719 })' >/dev/null; rm -rf /tmp/shots; mkdir -p /tmp/shots"
   clear_selection; sample
-  open_panel; guest 'omarchy-shell -q shell toggle nixarchy.pkg "{}"; sleep 1.5; grim -l 1 /tmp/shots/desktop-1.png'
+  open_panel; guest 'omarchy-shell -q shell toggle nixarchy.pkg "{}"; sleep 1.5
+    ! hyprctl layers -j | jq -e "[..|.namespace? // empty]|index(\"nixarchy-pkg-menu\")" >/dev/null || { echo "record-tour: the panel did not close" >&2; exit 1; }
+    grim -l 1 /tmp/shots/desktop-1.png'
   open_panel; guest 'grim -l 1 /tmp/shots/desktop-2.png'
   scenes true "$TOUR"
   guest 'wtype -k Escape' # off camera: the last scene leaves the apply armed
@@ -325,7 +338,7 @@ video() {
 
   ffmpeg -nostdin -y -v error -i "$WORK/desktop-1.png" -vf "scale=1920:1080,gblur=sigma=20,colorchannelmixer=rr=0.42:gg=0.42:bb=0.42" -frames:v 1 "$WORK/backdrop.png"
   card title 2.5 "A package manager panel for NixOS" "Find it, queue it, apply it. All on the keyboard"
-  clip desktop 4 "" -loop 1 -framerate 30 -i "$WORK/desktop-1.png" -loop 1 -framerate 30 -i "$WORK/desktop-2.png" -- \
+  clip desktop 4 "It opens on top of your desktop" -loop 1 -framerate 30 -i "$WORK/desktop-1.png" -loop 1 -framerate 30 -i "$WORK/desktop-2.png" -- \
     "[0]nullsink;[1]scale=1920:1080[a];[2]scale=1920:1080,format=yuva420p,fade=in:st=1.3:d=0.2:alpha=1[b];[a][b]overlay[v]"
   while IFS=$'\t' read -r name at text; do
     read -r zoom x y <<<"$at"
