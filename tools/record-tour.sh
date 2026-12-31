@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
-# Makes the tour (tour.webm, tour.gif, tour-poster.png) and the numbered
-# stills in docs/img, in a disposable virtual machine. It never touches the
-# desktop it is started from. See plan/2026-12-30-133-showcase-refresh.md.
+# Makes the tour (tour.webm, tour.gif, tour-poster.png), the captioned video
+# (showcase.mp4, showcase-poster.png) and the numbered stills in docs/img, in
+# a disposable virtual machine. It never touches the desktop it is started
+# from. See plan/2026-12-30-133-showcase-refresh.md and
+# plan/2026-12-31-145-showcase-video.md.
 #
 #   nixarchy vm create tour --template nixarchy-desktop
 #   nixarchy vm run --detach tour && nixarchy vm wait-ready tour --timeout 120
 #   tools/record-tour.sh tour setup     # once: this checkout's build, an index, a sample
 #   tools/record-tour.sh tour stills    # into docs/img, or a folder given last
 #   tools/record-tour.sh tour tour
+#   tools/record-tour.sh tour video    # the tour's scenes, 1080p with captions
 #
 # There is no video capture: the guest draws in software and would drop
 # frames. One picture is taken after each key, and ffmpeg joins them.
@@ -20,8 +23,9 @@ say() { printf '%s\n' "$*" >&2; }
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly REPO VM="${1:-}" MODE="${2:-}" OUT="${3:-$REPO/docs/img}"
-readonly LIMIT=60                  # seconds the tour must stay under
-readonly CARD="179,88 921x624"     # the panel on the guest's 1280x800 screen
+readonly LIMIT=60 VIDEO_LIMIT=70   # seconds the tour and the video must stay under
+CARD="179,88 921x624"              # the panel on the guest's 1280x800 screen
+GRIM=() SLOW=0                     # extra options for each picture, extra seconds for each wait
 WORK=$(mktemp -d); readonly WORK
 trap 'rm -rf "$WORK"' EXIT
 
@@ -38,10 +42,19 @@ trap 'rm -rf "$WORK"' EXIT
 # typing. Tab always changes tab. Letters are keys only on the lists.
 readonly TOUR=$'find	h:1.2 t:google-chrome w:1.5 h:3.5
 risky	t:cypress w:1.5 h:1.2 k:Return w:0.8 h:4
-queued	t:lazygit w:1.5 k:Down k:Down k:Down h:1.5 k:Return w:6 h:3.5
+queued	t:lazygit w:1.5 k:Down k:Down k:Down h:1.5 k:Return w:12 h:3.5
 form	t:services.tailscale.enable w:1.5 h:1.5 k:Return w:1.5 h:2.5 k:space h:2
 flake	k:Tab k:Tab k:Tab k:Tab k:Tab k:Tab h:0.8 t:path:/home/dev/src/my-neovim h:0.8 k:Return w:6 h:3.5
-apply	k:Tab k:Tab k:Tab k:Tab k:Tab k:Tab k:Tab h:2 k:a w:2 h:3.5'
+apply	k:Tab k:Tab k:Tab k:Tab k:Tab k:Tab k:Tab w:4 h:2 k:a w:2 h:3.5'
+
+# The video's captions: scene<TAB>zoom of its last hold, and where to, as
+# fractions of the panel from the left and from the top<TAB>text.
+readonly CAPTIONS=$'find	1.35 0 0.1	Type once. The recommended way comes first
+risky	1.08 0 1	It explains a risky pick before it adds it
+queued	1.35 0 1	Picks are queued. Nothing is built yet
+form	1.35 0 0	Set NixOS options in a form
+flake	1.35 0 0.3	See what a flake offers before you add it
+apply	1.35 0 1	Apply when you are ready'
 
 # Needs an empty selection, so it is shot before the sample is queued.
 readonly STILLS_EMPTY=$'empty	k:Tab k:Tab k:Tab w:0.5 p:04-packages-empty.png'
@@ -196,7 +209,7 @@ warm() {
 # NAME-NNN.png and a list of durations (or the named stills) in /tmp/shots.
 play() {
   local name=$1 film=$2 token key n=0 i text s
-  s="set -e; $REST mkdir -p /tmp/shots; cd /tmp/shots; g() { grim -g '$CARD' \"\$1\"; }; "
+  s="set -e; $REST mkdir -p /tmp/shots; cd /tmp/shots; g() { grim ${GRIM[*]} -g '$CARD' \"\$1\"; }; "
   frame() { n=$((n + 1)); s+="g $name-$(printf %03d $n).png; echo $name-$(printf %03d $n).png $1 >>$name.list; "; }
   press() { s+="$1; sleep 0.1; rest 0.25; "; if $film; then frame "$2"; fi; }
   for token in $3; do
@@ -212,7 +225,7 @@ play() {
                press "wtype $key" 0.09
              done
              else press "wtype '$text'" 0; fi ;;
-      w:*)   s+="sleep $text; " ;;
+      w:*)   s+="sleep $text $SLOW; " ;;
       h:*)   frame "$text" ;;
       p:*)   s+="g $text; " ;;
       *) die "unknown token: $token" ;;
@@ -265,7 +278,76 @@ tour() {
   say "tour: $seconds s in $OUT"
 }
 
-case "$MODE" in setup|check|stills|tour) ;; *) die "usage: record-tour.sh VM setup|check|stills|tour [folder]" ;; esac
+# The guest's screen: screen MODE SCALE KEY-REPEAT. When it draws slowly a key
+# seems held down, so a large screen needs a repeat rate of 0.
+screen() {
+  guest "hyprctl eval 'hl.config({ input = { repeat_rate = $3 } })' >/dev/null
+    hyprctl eval 'hl.monitor({ output = \"Virtual-1\", mode = \"$1\", position = \"auto\", scale = $2 })' >/dev/null; sleep 2
+    hyprctl monitors -j | jq -e '.[0] | \"\(.width)x\(.height) \(.scale)\" == \"${1%@*} $2\"' >/dev/null" || die "the guest's screen did not change to $1"
+}
+
+# clip NAME SECONDS CAPTION INPUT-OPTIONS... -- FILTER
+# One part of the video. FILTER makes [v]; [0] is the backdrop, [1] the first input.
+clip() {
+  local name=$1 seconds=$2 caption=$3 in=(); shift 3
+  while [ "$1" != -- ]; do in+=("$1"); shift; done
+  printf %s "$caption" >"$WORK/$name.txt"
+  ffmpeg -nostdin -y -v error -loop 1 -framerate 30 -i "$WORK/backdrop.png" "${in[@]}" -filter_complex "$2;
+    [v]drawtext=fontfile='$FONT':textfile='$WORK/$name.txt':fontcolor=#ebdbb2:fontsize=48:x=(w-tw)/2:y=52,
+    fade=in:d=0.25,fade=out:st=$(awk "BEGIN {print $seconds - 0.25}"):d=0.25,format=yuv420p[o]" \
+    -map '[o]' -t "$seconds" -r 30 -c:v libx264 -preset medium -crf 20 -threads 4 "$WORK/$name.mp4" &
+  CLIPS+=($!)
+  printf "file '%s'\n" "$WORK/$name.mp4" >>"$WORK/clips"
+}
+# card NAME SECONDS SUBTITLE LAST-LINE
+card() {
+  printf %s "$3" >"$WORK/$1.sub"; printf %s "$4" >"$WORK/$1.last"
+  clip "$1" "$2" "" -- "[0]drawtext=fontfile='$FONT':text=nixarchy.pkg:fontcolor=#d4be98:fontsize=130:x=(w-tw)/2:y=360,
+    drawtext=fontfile='$FONT':textfile='$WORK/$1.sub':fontcolor=#ebdbb2:fontsize=52:x=(w-tw)/2:y=560,
+    drawtext=fontfile='$FONT':textfile='$WORK/$1.last':fontcolor=#89b482:fontsize=44:x=(w-tw)/2:y=680[v]"
+}
+
+video() {
+  local name at text total last zoom x y seconds pid CLIPS=()
+  # The panel's own font, which the host can read in the shared store.
+  # shellcheck disable=SC2016 # expands in the guest
+  FONT=$(guest 'readlink -f "$(fc-match -f "%{file}" monospace)"'); [ -r "$FONT" ] || die "cannot read the guest's font: $FONT"
+  # More pixels than 1080p needs, so that a zoom stays sharp.
+  trap 'screen 1280x800@74.99 1 40 || say "the guest keeps its large screen"; rm -rf "$WORK"' EXIT
+  screen 3840x2160@60 3 0; CARD="179,79 922x562"; GRIM=(-l 1); SLOW=2
+  guest "hyprctl dispatch 'hl.dsp.cursor.move({ x = 1279, y = 719 })' >/dev/null; rm -rf /tmp/shots; mkdir -p /tmp/shots"
+  clear_selection; sample
+  open_panel; guest 'omarchy-shell -q shell toggle nixarchy.pkg "{}"; sleep 1.5; grim -l 1 /tmp/shots/desktop-1.png'
+  open_panel; guest 'grim -l 1 /tmp/shots/desktop-2.png'
+  scenes true "$TOUR"
+  guest 'wtype -k Escape' # off camera: the last scene leaves the apply armed
+  fetch
+
+  ffmpeg -nostdin -y -v error -i "$WORK/desktop-1.png" -vf "scale=1920:1080,gblur=sigma=20,colorchannelmixer=rr=0.42:gg=0.42:bb=0.42" -frames:v 1 "$WORK/backdrop.png"
+  card title 2.5 "A package manager panel for NixOS" "Find it, queue it, apply it. All on the keyboard"
+  clip desktop 4 "" -loop 1 -framerate 30 -i "$WORK/desktop-1.png" -loop 1 -framerate 30 -i "$WORK/desktop-2.png" -- \
+    "[0]nullsink;[1]scale=1920:1080[a];[2]scale=1920:1080,format=yuva420p,fade=in:st=1.3:d=0.2:alpha=1[b];[a][b]overlay[v]"
+  while IFS=$'\t' read -r name at text; do
+    read -r zoom x y <<<"$at"
+    # The last picture is named twice, or its duration is dropped.
+    awk -v d="$WORK" '{print "file \047" d "/" $1 "\047\nduration " $2; l = $1} END {print "file \047" d "/" l "\047"}' "$WORK/$name.list" >"$WORK/$name.in"
+    read -r total last < <(awk '{t += $2; l = $2} END {print t, l}' "$WORK/$name.list")
+    clip "$name" "$total" "$text" -f concat -safe 0 -i "$WORK/$name.in" -- \
+      "[1]fps=30,zoompan=d=1:fps=30:s=1480x902:z='1+($zoom-1)*(1-cos(PI*clip((it-$total+$last-0.4)/1.2,0,1)))/2':x='$x*(iw-iw/zoom)':y='$y*(ih-ih/zoom)',
+      drawbox=c=#d4be98:t=3[p];[0][p]overlay=(W-w)/2:140[v]"
+  done <<<"$CAPTIONS"
+  card end 4 "Part of nixarchy: Omarchy on NixOS" "github.com/olafkfreund/nixarchy-pkg"
+  for pid in "${CLIPS[@]}"; do wait "$pid" || die "a part of the video could not be made"; done
+
+  mkdir -p "$OUT"
+  ffmpeg -nostdin -y -v error -f concat -safe 0 -i "$WORK/clips" -c:v libx264 -preset slow -crf 23 -pix_fmt yuv420p -movflags +faststart -an "$OUT/showcase.mp4"
+  ffmpeg -nostdin -y -v error -sseof -1 -i "$WORK/find.mp4" -frames:v 1 "$OUT/showcase-poster.png"
+  seconds=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$OUT/showcase.mp4")
+  [ "${seconds%.*}" -lt "$VIDEO_LIMIT" ] || die "the video is $seconds s, over $VIDEO_LIMIT s"
+  say "video: $seconds s in $OUT"
+}
+
+case "$MODE" in setup|check|stills|tour|video) ;; *) die "usage: record-tour.sh VM setup|check|stills|tour|video [folder]" ;; esac
 machine=$(nixarchy vm list --json | jq -c --arg v "$VM" '.[] | select(.name == $v and .running)')
 [ -n "$machine" ] || die "no running virtual machine called '$VM'"
 # setup writes in the guest's home, so nothing there may be a folder of the host.

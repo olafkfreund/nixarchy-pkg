@@ -11,9 +11,9 @@ it rolls back.
 
 <div class="hero">
 <video controls autoplay loop muted playsinline preload="metadata"
-       poster="img/tour-poster.png" width="920" height="624"
-       aria-label="A tour of the menu. The Find tab, an app above its package, a warning before a risky package, a package queued, an option form, and what a flake offers">
-  <source src="img/tour.webm" type="video/webm">
+       poster="img/showcase-poster.png" width="1920" height="1080"
+       aria-label="A captioned tour of the menu, without sound. It opens over the desktop, lists an app above its package, explains a risky package, queues a package, shows an option form and what a flake offers, and asks before it applies">
+  <source src="img/showcase.mp4" type="video/mp4">
   <!-- A link, not an <img>: an image here is fetched even when the video
        plays, and the gif is much larger than the webm. -->
   <a href="img/tour.gif">Watch the tour as a GIF</a>
