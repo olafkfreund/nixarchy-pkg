@@ -15,7 +15,17 @@ TestCase {
   property var m: PkgModel
   property var boundRows: m.rows()
 
+  SignalSpy { id: optionWrites; target: m; signalName: "optionWritten" }
+  SignalSpy { id: writeOutcomes; signalName: "outcome" }
+
+  function optionResults() {
+    return optionWrites.signalArguments.map(args => Array.from(args))
+  }
+
   function cleanup() {
+    writeOutcomes.target = null
+    if (m._writer.running) m._writer.complete("{}")
+    if (m._optWriter.running) m._optWriter.complete("{}")
     m.busy = false
     m.reindexing = false
     m._reindexAnswered = false
@@ -26,6 +36,7 @@ TestCase {
     m.message = ""
     m.index = null
     m.indexStale = false
+    m._apply.running = false
     m._applyTerm.running = false
     if (m.naming) m.cancelNaming()
     m.showTab("Apps")
@@ -69,8 +80,8 @@ TestCase {
     m._optionsRefresh.running = false
     m._optionsRefresh.command = []
     m._reader.running = false
-    m._writer.running = false
     m._writer.command = []
+    m._optWriter.command = []
     m._reader.command = []
     m._searcher.running = false
   }
@@ -110,6 +121,7 @@ TestCase {
   function test_write_refused_while_applying() {
     m.applying = true
     compare(m.write(["toggle", "app", "x"]), false)
+    compare(m.writeOption(["x", "opt", "set"], "p.q", "user"), false)
     verify(m.message.indexOf("apply is running") >= 0, "it says why")
     compare(m.busy, false, "and does not become busy")
   }
@@ -167,7 +179,7 @@ TestCase {
 
   // #59: the terminal apply must not start under a running write.
   function test_terminal_apply_refused_while_busy() {
-    m.busy = true
+    verify(m.write(["toggle", "app", "x"]))
     compare(m.applyInTerminal(), false, "so the menu stays open")
     compare(m._applyTerm.running, false)
     verify(m.message.indexOf("still writing") >= 0, "it says why")
@@ -292,7 +304,7 @@ TestCase {
     compare(m.inspected, null)
     m._reader.deliver(JSON.stringify({ ok: true, apps: [], services: [] }))
     verify(m.pendingDeclare !== null, "a read cannot consume the pending declaration")
-    m._writer.deliver(JSON.stringify({ ok: true, name: "tool", url: "path:/tmp/x", message: "declared" }))
+    m._writer.complete(JSON.stringify({ ok: true, name: "tool", url: "path:/tmp/x", message: "declared" }))
     compare(m.pendingDeclare, null)
     compare(m.inspected.declaredAs, "tool")
     var rows = m.flakeRows()
@@ -311,7 +323,7 @@ TestCase {
     m.inspect()
     compare(m.pendingDeclare, null)
     m._inspector.deliver(JSON.stringify({ ref: "path:/tmp/new", ok: true, nixosModules: ["new"] }))
-    m._writer.deliver(JSON.stringify({ ok: true, name: "old", url: "path:/tmp/old", message: "declared" }))
+    m._writer.complete(JSON.stringify({ ok: true, name: "old", url: "path:/tmp/old", message: "declared" }))
     compare(m.inspected.ref, "path:/tmp/new")
     compare(m.inspected.declaredAs, undefined)
   }
@@ -327,7 +339,7 @@ TestCase {
     compare(m.query, "")
     compare(m.results.length, 0)
     compare(m.pendingDeclare, null)
-    m._writer.deliver(JSON.stringify({ ok: true, name: "tool", url: "path:/tmp/x", message: "declared" }))
+    m._writer.complete(JSON.stringify({ ok: true, name: "tool", url: "path:/tmp/x", message: "declared" }))
     compare(m.inspected, null)
     compare(m.message, "declared")
   }
@@ -337,7 +349,7 @@ TestCase {
     m.inspected = { ref: "path:/tmp/x", ok: true, nixosModules: ["default"] }
     m.beginNaming()
     compare(m.declareAs("tool"), true)
-    m._writer.deliver(JSON.stringify({ ok: true, name: "tool", url: "path:/tmp/other", message: "other write" }))
+    m._writer.complete(JSON.stringify({ ok: true, name: "tool", url: "path:/tmp/other", message: "other write" }))
     compare(m.pendingDeclare, null)
     compare(m.inspected, null)
     compare(m.message, "other write")
@@ -472,21 +484,95 @@ TestCase {
     m._searcher.running = false
   }
 
-  // #43: busy is cleared by the answer and by nothing else, so a writer
-  // that died without one left the panel refusing every later write with
-  // "still writing". This is what keeps the writingPath interlock true in
-  // the failure case.
-  function test_writer_that_dies_unblocks_the_panel() {
-    m.busy = true
-    m._writer.finish(127)
-    compare(m.busy, false, "a writer that exits without answering must unblock")
+  function test_write_outcome_data() {
+    var cases = []
+    for (var writer of ["general", "option"])
+      for (var order of ["answer first", "end first", "late answer", "silent", "blank", "failed start"])
+        cases.push({ tag: writer + " - " + order, option: writer === "option", order: order })
+    return cases
   }
 
-  // And the ordinary path still clears it.
-  function test_writer_that_answers_unblocks_the_panel() {
-    m.busy = true
-    m._writer.deliver(JSON.stringify({ ok: true, apps: [], services: [] }))
-    compare(m.busy, false)
+  function verifyWriteBlocked() {
+    verify(m.busy)
+    compare(m.write(["toggle", "app", "other"]), false)
+    compare(m.writeOption(["x", "opt", "remove"], "other.path", "system"), false)
+    m.apply()
+    compare(m.applying, false)
+    compare(m._apply.running, false)
+    compare(m.applyInTerminal(), false)
+    compare(m._applyTerm.running, false)
+  }
+
+  function test_write_outcome(d) {
+    var process = d.option ? m._optWriter : m._writer
+    writeOutcomes.target = process
+    writeOutcomes.clear()
+    optionWrites.clear()
+    if (d.option) verify(m.writeOption(["x", "opt", "set"], "p.q", "user"))
+    else verify(m.write(["toggle", "app", "x"]))
+
+    var answer = JSON.stringify({ ok: true, message: "written", apps: [], services: [] })
+    var ok = d.order === "answer first" || d.order === "end first"
+    var error = ""
+    if (d.order === "answer first") {
+      process.feedAnswer(answer)
+      verifyWriteBlocked()
+      process.complete(null)
+    } else if (d.order === "failed start") {
+      process.failToStart()
+      error = "the adapter could not be started"
+    } else {
+      var code = d.order === "silent" ? 3 : 0
+      process.complete(d.order === "blank" ? " \t\n" : null, code)
+      if (d.order === "end first") {
+        verifyWriteBlocked()
+        process.feedAnswer(answer)
+      } else {
+        error = "the adapter ended without answering (exit " + code + ")"
+      }
+    }
+    if (error) error += "; nothing is known to be written"
+    tryCompare(m, "busy", false)
+    if (d.option) compare(optionResults(), [["p.q", "user", ok, error]])
+    if (ok || !d.option) compare(m.message, ok ? "written" : error)
+
+    if (d.order === "late answer") {
+      var pending = m._pendingWant
+      process.feedAnswer(answer)
+      compare(m._pendingWant, pending + 1, "a late answer refreshes disk state once")
+      if (d.option) compare(optionWrites.count, 1)
+      else compare(m.message, error)
+    }
+    wait(1)
+    compare(writeOutcomes.count, 1)
+    verify(d.option ? m.writeOption(["x", "opt", "set"], "p.q", "user")
+                    : m.write(["toggle", "app", "x"]))
+  }
+
+  function test_option_write_restarted_from_busy_changed() {
+    optionWrites.clear()
+    verify(m.writeOption(["x", "opt", "set"], "first.path", "user"))
+    var started = false
+    function restart() {
+      if (!m.busy && !started)
+        started = m.writeOption(["x", "opt", "set"], "next.path", "system")
+    }
+    m.busyChanged.connect(restart)
+    try {
+      m._optWriter.complete(null)
+      m._optWriter.feedAnswer('{"ok":true}')
+      verify(started)
+      wait(1)
+      verify(m.busy)
+      verify(m._optWriter.running)
+      compare(optionResults(), [["first.path", "user", true, ""]])
+      m._optWriter.complete('{"ok":false,"error":"refused"}')
+      compare(optionResults(), [["first.path", "user", true, ""],
+                                ["next.path", "system", false, "refused"]])
+      compare(m.busy, false)
+    } finally {
+      m.busyChanged.disconnect(restart)
+    }
   }
 
   // ---- #60: the queue is what apply will copy ----------------------
@@ -1036,7 +1122,7 @@ TestCase {
     verify(m.namingNonFlake)
     verify(m.declareAs("x"))
     compare(m._writer.command.slice(1), ["flake", "add", "--no-flake", "x", "path:/plain"])
-    m._writer.deliver(JSON.stringify({ ok: true, name: "x", url: "path:/plain" }))
+    m._writer.complete(JSON.stringify({ ok: true, name: "x", url: "path:/plain" }))
     m.inspected = { ok: false, ref: "path:/broken" }
     compare(m.beginNaming(), null)
   }
@@ -1092,7 +1178,7 @@ TestCase {
                 flakes: [{ name: "tool", url: "u" }] }
     m.cursor = 1
     verify(m.armFlake("remove"))
-    m.busy = true
+    verify(m.write(["toggle", "app", "x"]))
     compare(m.armFlake("remove"), false)
     compare(m.armedFlake, "")
     compare(m.message, "another change is still running -- try again")
@@ -1225,10 +1311,11 @@ TestCase {
   function test_a_confirmation_waits_for_a_running_change() {
     searchPackages([flagged("p", ["broken"])])
     m.activate()
-    m.busy = true
+    verify(m.writeOption(["x", "opt", "set"], "p.q", "system"))
     m.activate()
     compare(sent(), ""); verify(m.message.includes("still running"), m.message)
-    m.busy = false; m.applying = true
+    m._optWriter.complete('{"ok":true}')
+    m.applying = true
     m.activate()
     compare(sent(), ""); verify(m.message.includes("apply is running"), m.message)
     m.applying = false

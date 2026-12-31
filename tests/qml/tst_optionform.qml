@@ -64,11 +64,13 @@ TestCase {
   function writeProcess() { return PkgModel._optWriter }
 
   function init() {
+    if (form.open) form.finish()
     fakeModel.applying = false; fakeModel.busy = false
-    PkgModel._optWriter.running = false; PkgModel._optWriter.command = []; PkgModel._optAnswered = true
+    if (PkgModel._optWriter.running) PkgModel._optWriter.complete("{}")
+    PkgModel._optWriter.command = []
+    if (PkgModel._writer.running) PkgModel._writer.complete("{}")
     PkgModel.message = ""
 
-    if (form.open) form.finish()
     var s = searchProc(); if (s) { s.running = false; s.command = [] }
     list.forceActiveFocus()
   }
@@ -241,7 +243,7 @@ TestCase {
     field.text = "example"
     keyClick(Qt.Key_Return)
     compare(writeProcess().command.slice(1, 6).join(" "), "opt set --scope system t.password")
-    writeProcess().deliver(JSON.stringify({ ok: true }))
+    writeProcess().complete(JSON.stringify({ ok: true }))
     form.begin({ path: "t.bool" })
     describeProc().deliver(JSON.stringify({ ok: true, path: "t.bool", widget: "boolean",
       sensitive: false, fileOption: null, current: { state: "absent" } }))
@@ -313,14 +315,14 @@ TestCase {
     compare(PkgModel._optWriter.running, true, "the write outlives the form")
     var done = []
     PkgModel.optionWritten.connect(function (p, sc, ok, e) { done.push(ok) })
-    PkgModel._optWriter.deliver(JSON.stringify({ ok: true, message: "set p.q" }))
+    PkgModel._optWriter.complete(JSON.stringify({ ok: true, message: "set p.q" }))
     compare(PkgModel.busy, false); compare(done, [true]); compare(PkgModel.message, "set p.q")
   }
   function test_a_write_that_dies_unloaded_clears_busy() {
     PkgModel.writeOption(["x", "opt", "set"], "p.q", "system")
     compare(PkgModel.busy, true)
-    PkgModel._optWriter.finish(1)
-    compare(PkgModel.busy, false)
+    PkgModel._optWriter.complete(null, 1)
+    tryCompare(PkgModel, "busy", false)
   }
 
   function test_untouched_writes_nothing() {
@@ -365,7 +367,7 @@ TestCase {
     keyClick(Qt.Key_Space); keyClick(Qt.Key_Return)
     verify(form.error.indexOf("an apply is running") >= 0); compare(writeProc(), null)
     init(); open({ widget: "boolean", default: "false" })
-    fakeModel.busy = true
+    verify(fakeModel.write(["toggle", "app", "x"]))
     keyClick(Qt.Key_Space); keyClick(Qt.Key_Return)
     verify(form.error.indexOf("still writing") >= 0); compare(writeProc(), null)
     verify(form.open)
@@ -598,7 +600,7 @@ TestCase {
     keyClick("h"); keyClick("i")
     keyClick(Qt.Key_Return)
     compare(writeProc().command.slice(1).join(" "), "opt set --scope system p.q \"hi\"")
-    form.finish(); fakeModel.busy = false; writeProc().running = false; writeProc().command = []
+    form.finish(); writeProc().complete("{}"); writeProc().command = []
     open({ widget: "string", default: "" })
     keyClick("h"); keyClick("i"); keyClick(Qt.Key_Escape)
     verify(!form.open); compare(writeProc(), null)
@@ -615,7 +617,7 @@ TestCase {
     verify(form.nixValue().length > 0)
     keyClick(Qt.Key_Return, Qt.ControlModifier)
     compare(writeProc().command[2], "replace"); compare(writeProc().command[5], "p.q")
-    form.finish(); fakeModel.busy = false; writeProc().running = false; writeProc().command = []
+    form.finish(); writeProc().complete("{}"); writeProc().command = []
     open({ widget: "boolean", default: "false", current: { state: "set", value: "lib.mkDefault true" } })
     keyClick(Qt.Key_Escape); verify(!form.open); compare(writeProc(), null)
   }
@@ -643,7 +645,7 @@ TestCase {
       default: "false", current: { state: "absent" } }))
     keyClick(Qt.Key_Space); keyClick(Qt.Key_Return)
     compare(writeProc().command.slice(1), ["opt", "set", "--scope", "user", "p.q", "true"])
-    writeProc().deliver(JSON.stringify({ ok: true }))
+    writeProc().complete(JSON.stringify({ ok: true }))
     form.begin({ path: "p.q", scope: "user" })
     describeProc().deliver(JSON.stringify({ ok: true, path: "p.q", scope: "user", widget: "boolean",
       current: { state: "set", value: "true" } }))
@@ -697,7 +699,7 @@ TestCase {
     compare(writer.command.length, 0)
     keyClick(Qt.Key_Delete)
     compare(writer.command.slice(1, 3).join(" "), "opt remove")
-    writer.deliver(JSON.stringify({ ok: true }))
+    writer.complete(JSON.stringify({ ok: true }))
     form.begin({ path: "t.str" })
     describeProc().deliver(JSON.stringify({ ok: true, path: "t.str", widget: "string",
       current: { state: "set", value: "\"old\"" } }))
