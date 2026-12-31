@@ -159,6 +159,44 @@ TestCase {
     m._reader.deliver('{"ok":true,"apps":[]}')
   }
 
+  function test_read_clears_its_own_error() {
+    m._reader.failNextStart = true
+    m.refresh()
+    m._reader.failToStart()
+    tryCompare(m, "message", startError)
+    m.refresh()
+    m._reader.deliver('{"ok":true,"apps":[]}')
+    compare(m.message, "")
+    verify(!m.messageUrgent)
+  }
+
+  function test_read_replaces_its_own_error() {
+    m.refresh()
+    m._reader.deliver("not json")
+    compare(m.message, "could not read the adapter")
+    m.refresh()
+    m._reader.deliver('{"ok":false,"error":"a second error"}')
+    compare(m.message, "a second error")
+    verify(m.messageUrgent)
+    m.refresh()
+    m._reader.deliver('{"ok":true,"apps":[],"message":"could not read apps.nix"}')
+    compare(m.message, "could not read apps.nix")
+  }
+
+  function test_unreadable_write_answer_refreshes_state_and_keeps_error() {
+    // The same text a read may have left: the write's must still win.
+    m.refresh()
+    m._reader.deliver("not json")
+    verify(m.write(["toggle", "app", "x"]))
+    m._writer.complete('{"ok":tr', 1)
+    tryCompare(m, "busy", false)
+    verify(m._reader.running)
+    m._reader.deliver('{"ok":true,"apps":[{"id":"changed"}],"message":"status message"}')
+    compare(m.state.apps[0].id, "changed")
+    compare(m.message, "could not read the adapter")
+    verify(m.messageUrgent)
+  }
+
   function test_pending_failed_start() {
     m._pending.failNextStart = true
     m.armApply("here")

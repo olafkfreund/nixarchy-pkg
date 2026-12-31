@@ -74,10 +74,13 @@ Revert the merge commit.
 
 ## Deviations
 
-None.
+- A status read keeps a write's or an apply's failure on screen, as planned, but may replace or clear an error that a read itself reported. The plan protected every urgent message, so "the adapter could not be started" stayed after the adapter worked again (found by the diff review).
+- A write whose answer cannot be read also makes the panel read the files again. The plan named only a missing answer.
 
 ## Evidence
 
+- 1 red: `nix build path:<first version with the later tests>#checks.x86_64-linux.qml-tests` → 3 failed: a read's error not cleared, not replaced, and no refresh after an unreadable write answer
+- 1 red: the same build with only the option form's suite and the old model → 2 failed, the two option write tests
 - 1 red: `nix build path:<old PkgModel.qml with the new tests>#checks.x86_64-linux.qml-tests` → 11 failed, one or more per process
 - 1: `nix build .#checks.x86_64-linux.{qml-tests,qml-lint,no-hardcoded-colours,no-text-multiplier,entry-points}` → all pass
 - 1: `bash tests/qml-load.sh` → PASS: plugin QML compiles
@@ -93,3 +96,9 @@ None.
 - codex-plan r1 F1 [blocker] a waiting read started from an answer inherits the previous exit => fixed (spec/2026-12-31-138-start-failures.md)
 - codex-plan r1 F2 [blocker] the answer to the refresh can replace the write's failure => fixed (spec/2026-12-31-138-start-failures.md)
 - codex-plan r1 F3 the flake view would report another text than O1 asks => fixed (spec/2026-12-31-138-start-failures.md)
+- claude-diff r1: 5 findings
+- claude-diff r1 F1 an error from a read outlives that read's recovery and hides newer messages => fixed (PkgModel.qml)
+- claude-diff r1 F2 a write with an unreadable answer does not read the files again => fixed (PkgModel.qml)
+- claude-diff r1 F3 launch() on a running apply could report a false failed start => rejected: the record is the adapter's last output and a new apply needs a fresh queue read and two presses; the older exit path has the same limit
+- claude-diff r1 F4 the abandoned inspection test passes without the change => rejected: it guards the new handler and is not counted as a red test
+- claude-diff r1 F5 the option form's description read has the same gap => rejected: outside #138, reported to the owner

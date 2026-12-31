@@ -136,9 +136,13 @@ Singleton {
     if (armedAdd !== "" && message !== _armedAddText) { armedAdd = ""; _channelArmTimer.stop() }
   }
 
-  function reportError(text) {
+  // A status read may replace or clear only an error that a read reported.
+  property bool _errorFromRead: false
+
+  function reportError(text, fromRead = false) {
     message = text
     messageUrgent = true
+    _errorFromRead = fromRead
   }
 
   // The package a SHIFT+RETURN has been pressed once for. Arming is
@@ -378,7 +382,7 @@ Singleton {
     onRunningChanged: root._readerRerun()
     onStartFailed: {
       root._readerAbsorbed = true
-      if (root.message === "") root.reportError(root._startError)
+      if (root.message === "") root.reportError(root._startError, true)
       root._readerRerun()
     }
   }
@@ -504,6 +508,7 @@ Singleton {
       try { data = JSON.parse(answer) } catch (e) { data = null }
       if (data === null) {
         // No answer is not a yes (#28).
+        root.refresh()
         root.optionWritten(path, scope, false,
                            "the adapter gave no answer; nothing is known to be written")
       } else if (data.ok === false) {
@@ -597,11 +602,12 @@ Singleton {
   }
 
   function _absorb(text, isWrite, stateRead = false) {
-    const showMessage = !stateRead || !messageUrgent
+    const showMessage = !stateRead || !messageUrgent || _errorFromRead
     var data = null
     try { data = JSON.parse(text) } catch (e) {}
     if (!data || typeof data !== "object" || Array.isArray(data)) {
-      if (showMessage) reportError("could not read the adapter")
+      if (isWrite) refresh()
+      if (showMessage) reportError("could not read the adapter", stateRead)
       return
     }
     // Index facts ride on state, search and reindex answers alike, failed or
@@ -614,7 +620,7 @@ Singleton {
       pendingDeclare = null
     if (data.ok === false) {
       root._absorbOptions(data.options, true)
-      if (showMessage) root.reportError(String(data.error || data.message || "the adapter refused the request"))
+      if (showMessage) root.reportError(String(data.error || data.message || "the adapter refused the request"), stateRead)
       return
     }
     if (data.rows !== undefined) {
@@ -656,6 +662,7 @@ Singleton {
       return
     }
     root.changeRows(() => { root.state = data })
+    if (stateRead && messageUrgent && _errorFromRead) root.message = ""
     root._absorbOptions(data.optionsInfo)
     root._optionsAutoRefresh()
     if (showMessage && data.message) root.message = String(data.message)

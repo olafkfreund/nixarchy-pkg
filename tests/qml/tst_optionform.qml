@@ -343,6 +343,19 @@ TestCase {
     compare(form.error, error)
   }
 
+  function test_unreadable_option_answer_refreshes_state() {
+    if (PkgModel._reader.running) PkgModel._reader.deliver('{"ok":true,"apps":[]}')
+    if (PkgModel._reader.running) PkgModel._reader.deliver('{"ok":true,"apps":[]}')
+    open({ widget: "boolean", default: "false" })
+    form.boolValue = true
+    form.touched = true
+    form.commit()
+    writeProcess().complete('{"ok":tr', 1)
+    tryCompare(form, "error", "the adapter gave no answer; nothing is known to be written")
+    verify(PkgModel._reader.running)
+    PkgModel._reader.deliver('{"ok":true,"apps":[]}')
+  }
+
   function test_untouched_writes_nothing() {
     open({ widget: "boolean", default: "false" })
     keyClick(Qt.Key_Return)
