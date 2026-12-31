@@ -118,6 +118,7 @@ $P opt describe services.openssh.ports             # type, default, limits
 $P opt set services.openssh.ports '[ 2222 ]'       # value is a Nix expression
 $P opt replace services.openssh.ports '[ 22 ]'     # when it is already set
 $P opt remove services.openssh.ports
+# replace and remove take --expect <line>: nothing changes if the marked line differs
 
 $P pending | jq '{total, changes, files}'          # what apply would change
 $P check   | jq '{verdict, summary, reason}'       # evaluates a private copy
@@ -145,7 +146,7 @@ $P apply    # the last line is {"nixarchyPkgApply": {"ok", "exit", "message"}}
 | `flake show <ref>`, `flake list` | what a flake offers; the declared inputs | no |
 | `toggle app\|service <id>` | turn on or off | selection |
 | `pkg add\|remove <attr>` | `add` also takes `--stable` or `--unstable` | selection |
-| `opt set\|replace\|remove <path> [value]` | one marked option line | selection |
+| `opt set\|replace\|remove <path> [value]` | one marked option line; `replace` and `remove` take `--expect <line>` | selection |
 | `draft new <url>`, `draft undraft <name>` | package software nixpkgs lacks | selection |
 | `flake add [--no-follows] [--no-flake] <name> <ref>` | declare and lock an input | system flake |
 | `flake update\|remove <name>` | `remove` takes only inputs added here | system flake |
@@ -165,6 +166,7 @@ Which JSON fields are stable: `docs/manual/from-a-terminal.md`.
 | an earlier write was interrupted | Show the person the named files. Then `recover` puts them back, or `recover --discard` keeps them. |
 | another write or an apply is running | Wait and try again. Do not remove lock files. |
 | is already in … remove it first | `opt replace` |
+| changed since it was read, or is no longer there | Read the file again, show the person the line as it is now, and ask before retrying. |
 | is still referred to at … | Remove that use of the input first. |
 
 If the panel shows "queue unknown", run `pending` to see why. If the Flakes tab finds no flake, check `flakeDir` and `flakeFound` in `state`. More cases: `docs/manual/troubleshooting.md`.
