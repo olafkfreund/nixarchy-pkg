@@ -67,13 +67,13 @@ There is no sound: Reddit and the home page both start muted, and music needs a 
 
 For the owner to post, as a native video upload. Title: **I made a keyboard-driven package manager panel for NixOS (Omarchy/Quickshell)**
 
-> Installing something on NixOS starts with a question: is it a package, a `programs.x.enable` option, a service, or a flake? This panel searches all of them at once and puts the recommended way first.
+> Installing something on NixOS starts with a question: is it a package, a `programs.x.enable` option, or a service? This panel searches all of them at once and puts the recommended way first.
 >
 > - Type once: apps, services, NixOS options and packages in one list
 > - It explains broken and insecure packages before it adds them
 > - Options get a form built from their declared type
-> - It shows what a flake offers before you add it
-> - Everything is queued in plain Nix files. Nothing is built until you apply, and an apply is a normal generation, so it rolls back
+> - For software outside nixpkgs, it shows what a flake offers before you add it as an input
+> - Picks are queued in plain Nix files. Nothing is built until you apply, and an apply is a normal generation, so it rolls back
 >
 > It is a plugin for nixarchy (Omarchy on NixOS) and does not work without it. The video was recorded in a virtual machine.
 >
@@ -132,3 +132,12 @@ None yet.
 - codex-plan r1 F2 [blocker] the Find caption named services, which that search does not show => fixed (plan/2026-12-31-145-showcase-video.md)
 - codex-plan r1 F3 [blocker] public playback was listed as a check before the merge => fixed (plan/2026-12-31-145-showcase-video.md)
 - codex-plan r1 F4 no step made the Reddit text, and faststart had no real check => fixed (plan/2026-12-31-145-showcase-video.md)
+- codex-diff r1: 8 findings
+- codex-diff r1 F1 [blocker] the screen's scale was compared as text => fixed (tools/record-tour.sh)
+- codex-diff r1 F2 the old screen and key repeat were assumed, not read => fixed (tools/record-tour.sh)
+- codex-diff r1 F3 a failed restore skipped the clean-up => fixed (tools/record-tour.sh)
+- codex-diff r1 F4 encoders could outlive a failed take => fixed (tools/record-tour.sh)
+- codex-diff r1 F5 nothing checked that the panel had closed => fixed (tools/record-tour.sh)
+- codex-diff r1 F6 the desktop scene had no caption => fixed (tools/record-tour.sh)
+- codex-diff r1 F7 the post said that the search covers flakes => fixed (plan/2026-12-31-145-showcase-video.md)
+- codex-diff r1 F8 the post said that everything waits for an apply => fixed (plan/2026-12-31-145-showcase-video.md)
