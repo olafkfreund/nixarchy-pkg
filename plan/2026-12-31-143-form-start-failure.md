@@ -3,6 +3,7 @@ status: draft
 issue: 143
 tiers:
   1: "standard — small new logic in one file, with regression tests"
+  2: "light — a scratch check, no committed code"
 reviewers:
   - codex (plan) # default plan reviewer
   - codex (diff) # Claude implements, so another provider reviews
@@ -37,13 +38,17 @@ Risk: a process that did start must never report a failed start. Quickshell send
 | Outcome | Proven by | When |
 |---|---|---|
 | O1 The form says that the adapter could not be started | two tests, first read and concrete read; a headless run of the real Quickshell | pre-merge |
-| O2 A second try works, other failures as before | the same tests open the option again; the existing tests, not weakened | pre-merge |
+| O2 A second try works, other failures as before | the same tests open the option again; the existing tests, with the exact text of an exit without an answer and of an unreadable answer | pre-merge |
 
 ## Steps
 
 1. `tests/qml/tst_optionform.qml`, then `OptionForm.qml` (`describe`, about line 71): tests first, see them fail, then the change. → verify by `nix build .#checks.x86_64-linux.qml-tests .#checks.x86_64-linux.qml-lint` and `bash tests/qml-load.sh`
    Deps: none
    Traps: exit and answer come in either order in the stub; a closed form must stay silent.
+   Skills: none
+2. Headless run of the real Quickshell, scratch script, not committed: create the form, point `model.script` at a missing file, call `begin`, read the error; then a working adapter and `begin` again; then a concrete read that cannot start. → verify by the exact text and the option of the second try
+   Deps: 1
+   Traps: `QT_QPA_PLATFORM=offscreen`, own `XDG_*`, never the live shell.
    Skills: none
 
 ## Post-merge
@@ -65,3 +70,7 @@ None yet.
 ## Evidence
 
 ## Review triage
+
+- codex-plan r1: 2 findings
+- codex-plan r1 F1 [blocker] the existing tests accept any error text => fixed (plan/2026-12-31-143-form-start-failure.md)
+- codex-plan r1 F2 [blocker] no step runs the promised headless check => fixed (plan/2026-12-31-143-form-start-failure.md)
