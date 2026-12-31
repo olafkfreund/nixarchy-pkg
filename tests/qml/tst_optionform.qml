@@ -325,6 +325,24 @@ TestCase {
     tryCompare(PkgModel, "busy", false)
   }
 
+  function test_unanswered_option_write_refreshes_state_and_keeps_error() {
+    // Earlier cases can leave a state read in flight.
+    if (PkgModel._reader.running) PkgModel._reader.deliver('{"ok":true,"apps":[]}')
+    if (PkgModel._reader.running) PkgModel._reader.deliver('{"ok":true,"apps":[]}')
+    open({ widget: "boolean", default: "false" })
+    form.boolValue = true
+    form.touched = true
+    form.commit()
+    verify(writeProcess().running)
+    writeProcess().complete(null, 1)
+    var error = "the adapter ended without answering (exit 1); nothing is known to be written"
+    tryCompare(form, "error", error)
+    verify(PkgModel._reader.running)
+    PkgModel._reader.deliver('{"ok":true,"apps":[],"options":[{"path":"p.q"}],"message":"status message"}')
+    compare(PkgModel.state.options[0].path, "p.q")
+    compare(form.error, error)
+  }
+
   function test_untouched_writes_nothing() {
     open({ widget: "boolean", default: "false" })
     keyClick(Qt.Key_Return)

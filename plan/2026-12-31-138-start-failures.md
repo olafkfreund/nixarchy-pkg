@@ -74,9 +74,18 @@ Revert the merge commit.
 
 ## Deviations
 
-None yet.
+None.
 
 ## Evidence
+
+- 1 red: `nix build path:<old PkgModel.qml with the new tests>#checks.x86_64-linux.qml-tests` → 11 failed, one or more per process
+- 1: `nix build .#checks.x86_64-linux.{qml-tests,qml-lint,no-hardcoded-colours,no-text-multiplier,entry-points}` → all pass
+- 1: `bash tests/qml-load.sh` → PASS: plugin QML compiles
+- 2 red: `run2.sh <old PkgModel.qml> seven.qml` with the real Quickshell, headless → after the failed starts and with a working adapter, the queue, the options, the rebuild, the check and the apply stay blocked
+- 2: `run2.sh <this branch> seven.qml` with the real Quickshell, headless → every failure says "the adapter could not be started", every second try answers; a waiting read that cannot start is followed by a third that answers
+- O1: the `*_failed_start*` tests and the headless run → pass
+- O2: `test_unanswered_write_refreshes_state_and_keeps_error`, `test_unanswered_option_write_refreshes_state_and_keeps_error` and the headless run (exit 3) → new data, failure still shown
+- O3: the existing tests, unchanged → pass
 
 ## Review triage
 

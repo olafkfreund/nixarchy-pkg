@@ -17,6 +17,7 @@ TestCase {
 
   SignalSpy { id: optionWrites; target: m; signalName: "optionWritten" }
   SignalSpy { id: writeOutcomes; signalName: "outcome" }
+  readonly property string startError: "the adapter could not be started"
 
   function optionResults() {
     return optionWrites.signalArguments.map(args => Array.from(args))
@@ -115,6 +116,161 @@ TestCase {
               pins: { apps: "aa" }, files: [], changes: [], sources: {}, unpinned: { drafts: [] } }
     for (var k in o) d[k] = o[k]
     return JSON.stringify(d)
+  }
+
+  function test_reader_failed_start() {
+    m._reader.failNextStart = true
+    m.refresh()
+    m._reader.failToStart()
+    tryCompare(m, "message", startError)
+    verify(m.messageUrgent)
+    m.refresh()
+    verify(m._reader.running)
+    m._reader.deliver('{"ok":true,"apps":[{"id":"recovered"}]}')
+    compare(m.state.apps[0].id, "recovered")
+  }
+
+  function test_reader_failed_start_after_previous_answer() {
+    m.refresh()
+    m.refresh()
+    m._reader.failNextStart = true
+    // The previous process is already stopped when its answer starts the
+    // waiting read, but its exited signal comes after that answer.
+    m._reader.running = false
+    m._reader.feedAnswer('{"ok":true,"apps":[]}')
+    verify(m._reader.running)
+    m._reader.exited(0, 0)
+    m._reader.failToStart()
+    tryCompare(m, "message", startError)
+    m.refresh()
+    verify(m._reader.running)
+    m._reader.deliver('{"ok":true,"apps":[{"id":"third"}]}')
+    compare(m.state.apps[0].id, "third")
+  }
+
+  function test_reader_failed_start_keeps_existing_message_and_reruns() {
+    m.message = "already on screen"
+    m._reader.failNextStart = true
+    m.refresh()
+    m.refresh()
+    m._reader.failToStart()
+    tryCompare(m._reader, "running", true)
+    compare(m.message, "already on screen")
+    m._reader.deliver('{"ok":true,"apps":[]}')
+  }
+
+  function test_pending_failed_start() {
+    m._pending.failNextStart = true
+    m.armApply("here")
+    m._pending.failToStart()
+    tryCompare(m, "queueError", startError)
+    compare(m.armingState, "")
+    compare(m.message, startError)
+    m.armApply("here")
+    verify(m._pending.running)
+    m._pending.complete(pend({ total: 2 }))
+    compare(m.queued, 2)
+    compare(m.queueError, "")
+    compare(m.armingState, "armed")
+  }
+
+  function test_options_refresh_failed_start() {
+    m._optionsRefresh.failNextStart = true
+    m.refreshOptions()
+    m._optionsRefresh.failToStart()
+    tryCompare(m, "optionsError", startError)
+    verify(!m.optionsReading)
+    m.refreshOptions()
+    verify(m._optionsRefresh.running)
+    m._optionsRefresh.deliver('{"ok":true,"source":"flake"}')
+    compare(m.optionsSource, "flake")
+    compare(m.optionsError, "")
+  }
+
+  function test_reindex_failed_start() {
+    m._reindexer.failNextStart = true
+    verify(m.reindex())
+    m._reindexer.failToStart()
+    tryCompare(m, "message", startError)
+    verify(!m.reindexing)
+    verify(m.reindex())
+    m._reindexer.complete('{"ok":true,"message":"index rebuilt"}')
+    compare(m.message, "index rebuilt")
+    verify(!m.reindexing)
+  }
+
+  function test_check_failed_start() {
+    m._check.failNextStart = true
+    m.check(false)
+    m._check.failToStart()
+    tryCompare(m, "checkRunning", false)
+    compare(m.checkResult, { verdict: "unknown", reason: startError })
+    m.check(false)
+    verify(m._check.running)
+    m._check.complete('{"ok":true,"verdict":"evaluates"}')
+    compare(m.checkResult.verdict, "evaluates")
+  }
+
+  function test_cancelled_check_failed_start_runs_deferred_apply() {
+    m._check.failNextStart = true
+    m.check(false)
+    m.apply()
+    tryCompare(m._apply, "running", true)
+    verify(!m.checkRunning)
+    compare(m.checkResult, null)
+  }
+
+  function test_inspector_failed_start() {
+    m.showTab("Flakes")
+    m.query = "path:/tool"
+    m._inspector.failNextStart = true
+    m.inspect()
+    m._inspector.failToStart()
+    tryCompare(m, "message", startError)
+    verify(!m.inspecting)
+    m.inspect()
+    verify(m._inspector.running)
+    m._inspector.complete('{"ok":true,"ref":"path:/tool"}')
+    compare(m.inspected.ref, "path:/tool")
+    compare(m.message, "")
+  }
+
+  function test_abandoned_inspection_failed_start_stays_silent() {
+    m._inspector.failNextStart = true
+    m.inspectRow({ name: "tool", url: "path:/tool" })
+    m._inspector.failToStart()
+    m.invalidateInspection()
+    m.message = ""
+    wait(1)
+    compare(m.message, "")
+    verify(!m.inspecting)
+  }
+
+  function test_apply_failed_start() {
+    m._apply.failNextStart = true
+    m.apply()
+    m._apply.failToStart()
+    tryCompare(m, "applyOutcome", "unknown")
+    verify(!m.applying)
+    verify(m.applyLog.some(line => line.includes(startError)))
+    m.apply()
+    verify(m._apply.running)
+    m._apply.complete('{"nixarchyPkgApply":{"ok":true,"message":"applied"}}')
+    compare(m.applyOutcome, "ok")
+    verify(!m.applying)
+  }
+
+  function test_unanswered_write_refreshes_state_and_keeps_error() {
+    verify(m.write(["toggle", "app", "x"]))
+    m._writer.complete(null, 1)
+    tryCompare(m, "busy", false)
+    var error = "the adapter ended without answering (exit 1); nothing is known to be written"
+    compare(m.message, error)
+    verify(m._reader.running)
+    m._reader.deliver('{"ok":true,"apps":[{"id":"changed"}],"message":"status message"}')
+    compare(m.state.apps[0].id, "changed")
+    compare(m.message, error)
+    verify(m.messageUrgent)
   }
 
   // #59: a write must not start while an apply holds the lock.
