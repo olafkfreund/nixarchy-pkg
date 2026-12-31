@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 issue: 145
 tiers:
   1: "standard — a new mode in the recorder, checked by shellcheck, ffprobe and frames looked at"
