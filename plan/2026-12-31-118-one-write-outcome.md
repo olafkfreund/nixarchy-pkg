@@ -1,0 +1,78 @@
+---
+status: draft
+issue: 118
+spec: spec/2026-12-31-118-one-write-outcome.md
+coders:
+  1: codex # independent of the other two issues and self-checking; small tricky logic goes to Codex
+tiers:
+  1: "heavy — ordering of asynchronous completions"
+  2: "standard — a headless check against the real Quickshell, run by the manager"
+reviewers:
+  - codex (plan) # default plan reviewer
+  - claude (diff) # Codex implements step 1, so another provider reviews
+files:
+  - PkgModel.qml
+  - tests/qml/tst_pkgmodel.qml
+  - tests/qml/tst_optionform.qml
+  - tests/qml/tst_menu.qml
+  - tests/qml/tst_card.qml
+  - tests/qml/imports/Quickshell/Io/Process.qml
+  - intent/2026-12-31-118-one-write-outcome.md
+  - spec/2026-12-31-118-one-write-outcome.md
+  - plan/2026-12-31-118-one-write-outcome.md
+dependencies: []
+---
+
+# Plan: one outcome per write
+
+The panel runs one write at a time and clears `busy` on the answer or on the exit, whichever comes first. An adapter that cannot be started sends neither, so the panel stays blocked for good.
+
+Decisions from the spec:
+
+- An inline `component WriteProcess: Process` in `PkgModel.qml` serves `_writer` and `_optWriter`. Per request it keeps `answer`, `exitCode`, `ended`, `settled` and a `request` number, and sends `outcome(answer, exitCode)` once.
+- Starting a request resets this state before `running` becomes true.
+- The answer and the exit are only stored. `runningChanged` to false marks the end: with an answer the outcome is sent now, without one through `Qt.callLater` if `request` is unchanged and still unsettled. An answer after the end but before that call settles it.
+- An answer after the request settled without one only calls `refresh()`.
+- A blank answer is no answer.
+- `busy` is cleared in the outcome handler and nowhere else, first thing.
+- Texts: "the adapter could not be started" without an exit code, else "the adapter ended without answering (exit N)"; both end with "; nothing is known to be written".
+- Real order in the locked Quickshell: `running` reads false, then `streamFinished`, `exited`, `runningChanged`; a failed start sends only `runningChanged`.
+
+## Done when
+
+| Outcome | Proven by | When |
+|---|---|---|
+| O1 One answer, one outcome, in both orders | new tests in `tst_pkgmodel.qml` for both writers | pre-merge |
+| O2 No answer or no start: one failure, panel usable | new tests for both writers; step 2 against the real Quickshell | pre-merge |
+| O3 Nothing starts early, nothing old ends a newer write | new tests: a write, `apply()` and `applyInTerminal()` refused until settled; a write started from an outcome handler stays busy | pre-merge |
+
+## Steps
+
+1. `PkgModel.qml` (`_writer`, `writeOption`, `_optWriter`, `write`): write the tests first and see them fail, then add `WriteProcess` and use it for both. Keep the option answer handling (null, `ok: false`, success with `refresh()`) and `_absorb(text, true)` as they are, moved into the outcome handlers. Update the comments that describe the old rule. In the `Process` stub, add helpers for the real sequence and a failed start; existing tests that set `busy` by hand go through `write` or `writeOption`. → verify by `nix build .#checks.x86_64-linux.qml-tests` (use the real check names from `flake.nix`: the QML tests and `qmllint`)
+   Deps: none
+   Traps: colours and sizes come from the theme; no new file; a test that is changed must still prove what it proved; do not touch `_reader`, `_searcher`, `_check` or `_apply`.
+   Skills: none
+2. Headless run of the real Quickshell with this `PkgModel.qml`: an adapter that answers, one that exits silently, one that does not exist, then a normal write again. Scratch script, not committed. → verify by one outcome each, `busy` false after each, and the last write accepted
+   Deps: 1
+   Traps: `QT_QPA_PLATFORM=offscreen`, own `XDG_*` and never the live shell.
+   Skills: none
+
+## Post-merge
+
+None. The change reaches the desktop with the next nixarchy pin.
+
+## Tests
+
+`nix flake check` and `bash tests/qml-load.sh` pass.
+
+## Rollback
+
+Revert the merge commit.
+
+## Deviations
+
+None yet.
+
+## Evidence
+
+## Review triage
