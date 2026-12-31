@@ -323,6 +323,9 @@ TestCase {
     tryCompare(form, "error", startError)
     verify(!form.awaitingConcrete)
     compare(form.path, "users.users.<name>.shell")
+    verify(openTemplate("users.users.<name>.shell") !== undefined)
+    compare(form.error, "")
+    compare(form.option.path, "users.users.<name>.shell")
   }
 
   function test_closed_form_stays_silent_when_describe_cannot_start() {

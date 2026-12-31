@@ -82,3 +82,5 @@ None yet.
 - codex-plan r1: 2 findings
 - codex-plan r1 F1 [blocker] the existing tests accept any error text => fixed (plan/2026-12-31-143-form-start-failure.md)
 - codex-plan r1 F2 [blocker] no step runs the promised headless check => fixed (plan/2026-12-31-143-form-start-failure.md)
+- codex-diff r1: 1 finding
+- codex-diff r1 F1 the concrete test does not open the option again => fixed (tests/qml/tst_optionform.qml)
