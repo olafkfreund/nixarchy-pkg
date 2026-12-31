@@ -23,7 +23,7 @@ removal.
 ## How a change happens
 
 1. The user picks a row. One marked line is written into
-   `~/.config/nixarchy/{apps,services,advanced,flatsnap}.nix` -- a file they own.
+   `~/.config/nixarchy/{apps,services,advanced,flatsnap,home}.nix` -- a file they own.
 2. Nothing is built. The footer and the bar widget show a queued count.
 3. The user presses `a` (or `SHIFT+A` for a terminal). `nixarchy-apply`
    copies the selection into the flake directory and rebuilds.
@@ -42,7 +42,7 @@ not predict success.
 - [The bar widget](manual/the-bar) -- the queued count, and why it exists
 - [Apps and services](manual/apps-and-services) -- the curated catalogue, module vs package
 - [Packages](manual/packages) -- searching nixpkgs, flags, the other channel
-- [NixOS options](manual/options) -- the five widgets, and why some options get a scaffold
+- [NixOS options](manual/options) -- the form for each type, and why some options get a text box
 - [Drafts](manual/drafts) -- derivations for software in no repository
 - [Flakes](manual/flakes) -- declaring an input, and the module wiring it will not guess
 - [Applying changes](manual/applying) -- `a`, `SHIFT+A`, the log
@@ -52,13 +52,13 @@ not predict success.
 
 ## Things that are true and easy to get wrong
 
-- An absent `unfree`/`broken` flag is absent EVIDENCE, not a "no". A stale
-  index carries no flags at all and every package reads as free.
+- An absent `unfree`/`broken` flag is absent EVIDENCE, not a "no". With
+  a stale index, warnings can be missing or outdated.
 - An untouched field in the option form writes nothing, on purpose: the value
   shown is the default, and a copied-out default reads like a decision.
 - The two nixpkgs channels share no store paths. A package taken from the
   other channel brings its own entire closure -- measured at 1.5 GB for vlc.
 - `ESCAPE` during a build stops you watching the log. It does not stop the
   build.
-- Options whose type has no one-word answer get a commented scaffold rather
-  than a widget. That is the honest outcome, not a missing feature.
+- Options whose type has no one-word answer get a text box with their own
+  example to edit rather than a widget. That is the honest outcome, not a missing feature.

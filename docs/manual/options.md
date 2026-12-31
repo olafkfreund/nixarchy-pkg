@@ -4,13 +4,14 @@ title: NixOS options
 
 # NixOS options
 
-Every NixOS option there is — about 25,500 of them, including over 2,000
+Every NixOS option there is — about 26,000 of them, including over 2,000
 `services.*.enable`. This is how you reach a service the curated catalogue
 does not carry, which is most of them.
 
 ![Searching options](../img/07-options-search.png)
 
-`/` searches. Each row shows the option's path and its declared type. Until
+`/` searches. Each row shows the option's path and its description; the details beside it
+give the type, default and example. Until
 the first options refresh, the list comes from the system manual's
 `options.json`, rather than a guessed set of option names.
 

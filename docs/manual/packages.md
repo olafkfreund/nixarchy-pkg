@@ -32,7 +32,7 @@ something. It removed it from the selection.
 
 ![The Selection tab, empty](../img/04-packages-empty.png)
 
-`/`, then type. This searches the whole nixpkgs index — about 113,000
+`/`, then type. This searches the whole nixpkgs index — about 115,000
 packages as of writing — not the catalogue.
 
 ![Searching nixpkgs](../img/06-packages-search.png)

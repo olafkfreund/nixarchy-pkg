@@ -80,17 +80,15 @@ that file for you; nixarchy leaves it alone on purpose, and
 
 ## The whole loop, in under a minute
 
-<video src="../img/tour.webm" autoplay loop muted playsinline width="620"
-       aria-label="The list tabs, a search of nixpkgs, a package queued, and a flake's modules listed">
-  <img src="../img/tour.gif" width="620"
-       alt="The list tabs, a search of nixpkgs, a package queued, and a flake's modules listed">
+<video src="../img/tour.webm" autoplay loop muted playsinline width="720" style="max-width: 100%; height: auto"
+       aria-label="The Find tab, an app above its package, a warning before a risky package, a package queued, an option form, and what a flake offers">
+  <img src="../img/tour.gif" width="720"
+       alt="The Find tab, an app above its package, a warning before a risky package, a package queued, an option form, and what a flake offers">
 </video>
 
-The recording is from before the Find tab, so it starts on Apps.
-
-Nothing in that recording was installed. A package was picked, the footer
-said *1 change queued*, and that is where it stopped — the rebuild is the
-next keystroke and a deliberate one.
+Nothing in that recording was installed. A package was queued, the footer
+counted it, and `a` asked before doing anything — that is where it stopped.
+The rebuild is the next keystroke and a deliberate one.
 
 ## Install one package
 

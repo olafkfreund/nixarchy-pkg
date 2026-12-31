@@ -34,7 +34,7 @@ Then the surface you are looking at:
 | [The bar widget](the-bar) | The number in your bar, and why it exists |
 | [Apps and services](apps-and-services) | The curated catalogue, and `SPACE` |
 | [Packages](packages) | Searching nixpkgs, and what "Selection" means |
-| [NixOS options](options) | 25,000 options, and why some get a comment instead of a widget |
+| [NixOS options](options) | 26,000 options, and why some get a comment instead of a widget |
 | [Drafts](drafts) | Software nixpkgs does not carry |
 | [Flakes](flakes) | Software that is not in nixpkgs and ships its own flake |
 | [Applying changes](applying) | `a`, `SHIFT+A`, and the build log |

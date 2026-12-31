@@ -4,10 +4,10 @@ title: How it works
 
 # How it works
 
-Three files, a marker, and a boundary. Worth ten minutes once, because it
+A few files, a marker, and a boundary. Worth ten minutes once, because it
 answers most of the questions people arrive with.
 
-## The three files
+## The files
 
 ```
 ~/.config/nixarchy/apps.nix        packages, apps, options, drafts
@@ -18,6 +18,10 @@ answers most of the questions people arrive with.
 They are yours. They are ordinary NixOS modules, fully populated with every
 app and every service, almost all of it commented out. Turning something on
 uncomments a line; adding a package inserts one.
+
+What you add in user scope goes in a fourth file, `home.nix` in the same
+folder. That one is a Home Manager module for you alone, so it takes Home
+Manager options, not NixOS ones, and it holds only what you added.
 
 You can edit them in a text editor and the panel will show your edit next
 time it reads them. Nothing is cached, nothing is remembered.
@@ -117,7 +121,7 @@ run `recover` (see [Troubleshooting](troubleshooting)).
 
 ## Where the writing happens
 
-Nowhere in this plugin, with one exception.
+Nowhere in this plugin, with two exceptions.
 
 `nixarchy-app-enable`, `nixarchy-pkg-add`, `nixarchy-opt-remove`,
 `nixarchy-apply` and the rest ship with nixarchy. They own marker placement,
@@ -126,5 +130,7 @@ check. This plugin calls them and draws the result — and it is told the new
 state rather than predicting it, because a panel that assumed success would
 sooner or later draw a lie.
 
-The exception is setting an option's value, which this plugin writes itself,
-with its own backup and its own parse check.
+The exceptions are setting an option's value and managing
+[flake inputs](flakes): this plugin writes those itself, with its own backup
+and its own checks. Declaring, updating or removing an input changes
+`flake.nix` or `flake.lock` at once. It does not wait for an apply.
