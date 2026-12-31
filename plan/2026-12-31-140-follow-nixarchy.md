@@ -64,9 +64,14 @@ Revert the merge commit.
 
 ## Deviations
 
-None yet.
+None.
 
 ## Evidence
+
+- 1 red: `bash tests/adapter.sh` with the old rule and the new tests → 11 fail: four accepted names, `ø` and `x$`, the quoted name and the owner `.Jan`
+- 1: `nix build .#checks.x86_64-linux.{shellcheck,adapter}` → both pass
+- O1: the same tests with the new rule → pass
+- O2: `NIXARCHY_PKG_TEST_OFFLINE=1 bash tests/adapter.sh` on this machine → all passed
 
 ## Review triage
 
