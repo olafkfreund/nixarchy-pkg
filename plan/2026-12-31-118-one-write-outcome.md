@@ -91,3 +91,6 @@ None. The general writer now also reports a silent exit with code 0; before, it 
 - codex-plan r1 F1 [blocker] O1 promises more than the design delivers for an answer after the cutoff => fixed (intent/2026-12-31-118-one-write-outcome.md)
 - codex-plan r1 F2 [blocker] an option write started while busy clears can receive the previous result => fixed (spec/2026-12-31-118-one-write-outcome.md)
 - codex-plan r1 F3 writeOption() does not refuse an overlapping write => fixed (spec/2026-12-31-118-one-write-outcome.md)
+- claude-diff r1: 2 findings
+- claude-diff r1 F1 a write that ends without an answer does not refresh the panel => rejected: as before this change and outside the approved spec, which refreshes only for a late answer
+- claude-diff r1 F2 a flake add without an answer leaves pendingDeclare set => rejected: as before this change; the reviewer found no wrong result from it, and the next write clears or replaces it
