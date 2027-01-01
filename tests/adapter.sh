@@ -1372,7 +1372,7 @@ chmod +x "$Q/stub/cp"
 REAL_CP=$(command -v cp)
 REAL_CP="$REAL_CP" PATH="$Q/stub:$PATH" XDG_CONFIG_HOME="$Q/config" XDG_STATE_HOME="$Q/state" \
   NIXARCHY_FLAKE="$Q/flake" TMPDIR="$Q/tmp" "$ADAPTER" pending >"$Q/term.out" & adapter=$!
-for i in {1..100}; do [ -s "$Q/state/cp.pid" ] && break; sleep 0.01; done
+for i in {1..100}; do [ -s "$Q/state/cp.pid" ] && break; sleep 0.1; done
 check 'pending TERM fixture reached snapshot copy' test -s "$Q/state/cp.pid"
 kill -TERM "$adapter" 2>/dev/null || :
 sleep 0.1
@@ -1631,8 +1631,9 @@ c_reset
 cat >"$C/stub/nix" <<'STUBEOF'
 #!/usr/bin/env bash
 if [ "$3" = flake ] && [ "$4" = metadata ]; then
-  printf '%s\n' "$$" >"$STUB_PID_FILE"
+  # The pid goes last: the test sends TERM as soon as it is there.
   printf '%s\n' "$TMPDIR" >"$STUB_TMPDIR_FILE"
+  printf '%s\n' "$$" >"$STUB_PID_FILE"
   exec sleep 30
 fi
 exec "$REAL_NIX" "$@"
@@ -1642,10 +1643,10 @@ c_before
 REAL_NIX="$REAL_NIX" STUB_PID_FILE="$C/stub.pid" STUB_TMPDIR_FILE="$C/stub.tmpdir" \
   PATH="$C/stub:$PATH" XDG_CONFIG_HOME="$C/config" XDG_STATE_HOME="$C/state" \
   NIXARCHY_FLAKE="$C/flake" "$ADAPTER" check >"$C/term.out" & adapter=$!
-for i in {1..100}; do [ -s "$C/stub.pid" ] && break; sleep 0.01; done
+for i in {1..100}; do [ -s "$C/stub.pid" ] && break; sleep 0.1; done
 check 'metadata TERM fixture reached metadata' test -s "$C/stub.pid"
 kill -TERM "$adapter" 2>/dev/null || :
-for i in {1..50}; do kill -0 "$adapter" 2>/dev/null || break; sleep 0.01; done
+for i in {1..50}; do kill -0 "$adapter" 2>/dev/null || break; sleep 0.1; done
 if kill -0 "$adapter" 2>/dev/null; then
   fail 'metadata TERM returns without waiting for nix'
   kill -TERM "$(cat "$C/stub.pid")" 2>/dev/null || :
