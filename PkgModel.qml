@@ -134,7 +134,6 @@ Singleton {
   property bool _indexAuto: false
   // The running rebuild is the panel's own, so it leaves the message line alone.
   property bool _reindexQuiet: false
-  property bool _indexWasMissing: false
   // Why the last automatic rebuild did not help.
   property string indexNote: ""
   property var index: null
@@ -226,11 +225,13 @@ Singleton {
   // selected wherever it lands. If it is gone nothing is, so the next RETURN
   // cannot act on whatever took its place.
   function changeRows(change) {
-    if (tabName !== "Find" || !searching) { change(); return }
+    // Results are dropped with their query, so any still here answer this one.
+    if (!searching || (tabName !== "Find" && !(indexTab && results.length > 0))) { change(); return }
     const key = r => [viewOf(r), r.scope || "", r.id || r.name].join("\t")
     const row = rowAt(cursor), had = row ? key(row) : "", none = cursor < 0
     change()
     cursor = had !== "" ? rows().findIndex(r => key(r) === had) : none ? -1 : 0
+    if (tabName !== "Find" && cursor < 0) cursor = 0
   }
 
   function rows() {
@@ -546,13 +547,12 @@ Singleton {
         if (text.length > 0) root._reindexAnswered = true
         if (root._reindexQuiet) root._absorbQuietIndex(text)
         else root._absorb(text, false)
-        // Options and Selection only when they had no index to search: a new
-        // answer moves their cursor to the top.
-        if (root.tabName === "Find" || root._indexWasMissing) root.runSearch()
+        // Rows on screen carry the warnings of the index they came from.
+        if (!root._reindexQuiet || root.indexNote === "") root.runSearch()
       }
     }
     onExited: function (code, status) {
-      root._endIndex(code !== 0 && !root._reindexAnswered
+      root._endIndex(!root._reindexAnswered && (code !== 0 || root._reindexQuiet)
                      ? "the index rebuild ended without answering (exit " + code + ")" : "")
     }
     onStartFailed: root._endIndex(root._startError)
@@ -661,10 +661,17 @@ Singleton {
     if (data.rows !== undefined) {
       if (root.armedChannel !== "" && (root.tabName === "Find" || !data.rows[0] || data.rows[0].name !== root.armedChannel))
         root.disarmChannel()
-      if (root.armedAdd !== "") root.disarmChannel()
+      const first = root.results.length === 0
       root.changeRows(() => { root.results = data.rows })
+      // The same question asked again keeps a confirmation only while its
+      // package is still there and the warning still reads the same.
+      if (root.armedAdd !== "") {
+        const armed = root.rowAt(root.cursor), scope = root.armedAdd.split(":")[0]
+        if (!armed || root.armedAdd !== scope + ":" + armed.name
+            || root._addWarningFor(armed, scope) !== root._armedAddText) root.disarmChannel()
+      }
       root._absorbOptions(data.options)
-      if (root.tabName !== "Find") root.cursor = 0
+      if (root.tabName !== "Find" && first) root.cursor = 0
       return
     }
     // A state object, from `state` or from any writer -- recognised by
@@ -1042,10 +1049,14 @@ Singleton {
     cursor = Math.max(0, rows().findIndex(r => r.id === id))
   }
 
+  function _addWarningFor(row, scope) {
+    return addWarning(row, scope === "user" ? "CTRL+RETURN" : scope === "other" ? "SHIFT+RETURN" : "RETURN")
+  }
+
   // A pick with a warning takes two presses: the first says why, the second
   // adds it, or opens the app, whose bare package nixarchy always refuses.
   function addPackage(row, scope) {
-    const key = scope + ":" + row.name, why = addWarning(row, scope === "user" ? "CTRL+RETURN" : scope === "other" ? "SHIFT+RETURN" : "RETURN")
+    const key = scope + ":" + row.name, why = _addWarningFor(row, scope)
     if (why === "" || armedAdd !== key) disarm()
     if (why === "") { write(["pkg", "add", "--scope", scope, row.name]); return }
     if (armedAdd !== key) {
@@ -1335,7 +1346,6 @@ Singleton {
     reindexing = true
     _reindexAnswered = false
     _reindexQuiet = quiet
-    _indexWasMissing = Boolean(index && index.status === "missing")
     indexNote = ""
     _reindexer.launch([script, "reindex"].concat(quiet ? ["--auto"] : []))
   }
@@ -1360,6 +1370,7 @@ Singleton {
       root.applyOutcome = "unknown"
       if (error) root._logLine(error)
       root._logLine("\u2014 the apply ended without a result; see above \u2014")
+      root.refresh()
     }
     stdout: SplitParser {
       onRead: function (line) {

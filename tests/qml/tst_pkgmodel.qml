@@ -33,7 +33,6 @@ TestCase {
     m._reindexer.running = false
     m._reindexer.command = []
     m._reindexQuiet = false
-    m._indexWasMissing = false
     m._indexAuto = false
     m.indexNote = ""
     m._optionsWanted = false
@@ -1403,18 +1402,72 @@ TestCase {
     compare(m.searchProblem, "")
   }
 
-  function test_stale_index_does_not_move_the_list() {
+  // Rows from the old index carry its warnings. They are asked for again, and
+  // the cursor stays on its package.
+  function test_rebuild_refreshes_the_warnings_on_screen_data() {
+    return [{ tag: "Selection" }, { tag: "Find" }]
+  }
+  function test_rebuild_refreshes_the_warnings_on_screen(row) {
     readState("stale")
-    m.showTab("Selection")
-    m.query = "git"
-    m.results = [{ name: "git" }, { name: "gitui" }]
+    searchFor(row.tag, [{ kind: "pkg", name: "git", flags: [] }, { kind: "pkg", name: "gitui", flags: [] }])
     m.cursor = 1
-    m._searcher.running = false
-    m._searchAbsorbed = true
     answerIndex(rebuilt)
+    verify(m._searcher.running)
     readState("fresh")
+    m._searcher.deliver(JSON.stringify({ ok: true, query: "git", indexStale: false, rows: [
+      { kind: "pkg", name: "git-new", flags: [] }, { kind: "pkg", name: "git", flags: [] }, { kind: "pkg", name: "gitui", flags: ["insecure"] }] }))
+    compare(m.rowAt(m.cursor).name, "gitui")
+    m.activate()
+    verify(m.message.includes("security"), m.message)
+    verify(!m._writer.running)
+  }
+
+  function test_refused_rebuild_does_not_search_again() {
+    readState("stale")
+    searchFor("Find", [{ kind: "pkg", name: "git", flags: [] }])
+    answerIndex(refused)
     verify(!m._searcher.running)
-    compare(m.cursor, 1)
+  }
+
+  function test_rebuild_keeps_a_confirmation_that_still_holds_data() {
+    return [{ tag: "same warning", flags: ["broken"], keeps: true },
+            { tag: "another warning", flags: ["broken", "insecure"], keeps: false },
+            { tag: "no warning", flags: [], keeps: false }]
+  }
+  function test_rebuild_keeps_a_confirmation_that_still_holds(row) {
+    readState("stale")
+    searchFor("Find", [{ kind: "pkg", name: "git", flags: ["broken"] }])
+    m.cursor = 0
+    m.activate()
+    compare(m.armedAdd, "system:git")
+    answerIndex(rebuilt)
+    m._searcher.deliver(JSON.stringify({ ok: true, query: "git", indexStale: false, rows: [{ kind: "pkg", name: "git", flags: row.flags }] }))
+    compare(m.armedAdd !== "", row.keeps)
+    compare(m.message !== "", row.keeps)
+  }
+
+  function searchFor(tab, rows) {
+    m.showTab(tab)
+    m.query = "git"
+    m.runSearch()
+    m._searcher.deliver(JSON.stringify({ ok: true, query: "git", indexStale: true, rows: rows }))
+  }
+
+  function test_background_work_resumes_after_an_apply_without_a_result() {
+    m.apply()
+    readState("stale")
+    verify(!m._reindexer.running)
+    m._apply.finish(1)
+    tryCompare(m, "applying", false)
+    verify(m._reader.running, "the end of the apply asks for the state")
+    readState("stale")
+    verify(autoRuns())
+  }
+
+  function test_auto_index_without_an_answer_says_so() {
+    readState("stale")
+    m._reindexer.complete("", 0)
+    verify(m.indexNote.includes("without answering"), m.indexNote)
   }
 
   function test_index_texts_while_rebuilding() {

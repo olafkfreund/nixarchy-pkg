@@ -124,7 +124,8 @@ Revert the merge commit. The index and its stamp keep their format, so nothing h
 
 ## Deviations
 
-None yet.
+- Step 2: after a rebuild that worked, Options and Selection search again too, also when the index was only stale. The plan left their rows alone to spare the cursor, but those rows carry the old index's warnings while the line that says so disappears (diff review F1). The cursor now stays on its package instead.
+- Step 2: a refused or failed automatic rebuild does not search again, and a confirmation stays only while its package and its warning are unchanged (F2).
 
 ## Evidence
 
@@ -141,3 +142,8 @@ None yet.
 - codex-plan r1 F6 A lock should keep two builders apart => rejected: a terminal search builds without this adapter; the limit and its tests are now exact
 - codex-plan r1 F7 The virtual machine check must change the stamp's contents => fixed (plan/2027-01-02-148-index-rebuilds-itself.md)
 - codex-plan r1 F8 Step 2 is concurrency, so heavy => rejected: no new lock or shared file; it orders events in one thread, each order has a test, and a mistake costs a cache that can be rebuilt. The owner decides with the approval
+- codex-diff r1: 4 findings
+- codex-diff r1 F1 [blocker] Rows on screen keep the old index's warnings after a rebuild => fixed (PkgModel.qml)
+- codex-diff r1 F2 The search after a rebuild cancels a confirmation that still holds => fixed (PkgModel.qml)
+- codex-diff r1 F3 An apply that ends without a result leaves the waiting rebuild undone => fixed (PkgModel.qml)
+- codex-diff r1 F4 A rebuild that ends without an answer and exit 0 gives no reason => fixed (PkgModel.qml)
