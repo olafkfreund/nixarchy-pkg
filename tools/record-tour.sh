@@ -118,7 +118,15 @@ setup() {
   say "plugin $build"
   guest "mkdir -p ~/bin ~/nixos ~/src/my-neovim ~/src/tools
     sed 's#^optionsjson=.*#optionsjson=$options#' \"\$(readlink -f /run/current-system/sw/bin/nixarchy-search)\" >~/bin/nixarchy-search
-    chmod +x ~/bin/nixarchy-search
+    # The sample flake defines no host, so the panel's read of its options would
+    # leave an error in every picture. Answer that one question from the same list.
+    cat >~/bin/nix <<'N'
+#!/usr/bin/env bash
+case \"\$*\" in *nixosConfigurations.*) exec jq -c '{nixos: (to_entries | map(.value + {name: .key, declarations: (.value.declarations | map(if type == \"object\" then .name else . end))})),
+  home: null, homeManager: false, users: [], perUser: false, useGlobalPkgs: false}' $options ;; esac
+exec /run/current-system/sw/bin/nix \"\$@\"
+N
+    chmod +x ~/bin/nixarchy-search ~/bin/nix
     cat >~/src/my-neovim/flake.nix <<'F'
 {
   description = \"My Neovim\";
