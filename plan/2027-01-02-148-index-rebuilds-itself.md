@@ -129,7 +129,22 @@ Revert the merge commit. The index and its stamp keep their format, so nothing h
 
 ## Evidence
 
-None yet.
+- 1 red: `tests/adapter.sh, section "reindex --auto", old adapter` → 8 FAIL
+- 1: `bash tests/adapter.sh` → all passed
+- 2 red: `qml-tests, old model` → the new model tests FAIL
+- 2: `nix build .#checks.x86_64-linux.qml-tests` → tst_pkgmodel 167 passed, 0 failed
+- 3: `nix build .#checks.x86_64-linux.qml-tests .#checks.x86_64-linux.qml-lint` → tst_card 97 and tst_menu 100 passed, lint exit 0
+- 4: `nix flake check` → exit 0
+- 5: `state in the virtual machine, before and after` → see O1 to O4
+- O1: `panel opened with no index, no key pressed` → missing, then fresh; a search typed meanwhile showed its rows by itself
+- O1: `stamp changed, panel opened, no key pressed` → stale, then fresh, by nice -n 19 nixarchy-search --reindex
+- O2: `pkg add ripgrep during the rebuild` → ok; the footer kept its keys and said "building the search index…"
+- O3: `panel opened with 5 GiB reported` → no builder; package search gave the reason and the key; `r` rebuilt to fresh
+- O4: `panel opened again with 7 GiB reported` → no builder after the refusal
+- O5: `tests/adapter.sh, device of the builder's temporary file` → same as the index, for both forms
+- O5: `ls of the cache and state directories afterwards` → no working directory left
+
+The sample flake in the virtual machine defines no host, so the options read failed there as it should. An options read that succeeds after a rebuild was tested on the model only.
 
 ## Review triage
 
