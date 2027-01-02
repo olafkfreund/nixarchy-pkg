@@ -28,7 +28,9 @@
 #                                is the build log as it happens, without
 #                                colour, then ONE line:
 #                                {"nixarchyPkgApply":{"ok","exit","message"}}
-#   reindex                      rebuild the search index
+#   reindex [--auto]             rebuild the search index and read the options;
+#                                --auto is the panel's own: the index only, at
+#                                low priority, and not when memory is short
 #
 # Every subcommand prints ONE object and exits 0, including on failure:
 # a panel with `{"ok":false,"error":...}` can say what went wrong, where a
@@ -63,6 +65,7 @@ CHECKDIR=""
 OPTSDIR=""
 OPTSGEN=""
 APPLYDIR=""
+INDEXTMP=""
 CHILD=""
 CHECKING=false
 PENDING=false
@@ -179,7 +182,7 @@ on_exit() {
     rm -rf -- "$OPTSGEN" 2>/dev/null || :
   fi
   local d
-  for d in "$WORK" "$READDIR" "$CHECKDIR" "$OPTSDIR" "$APPLYDIR"; do
+  for d in "$WORK" "$READDIR" "$CHECKDIR" "$OPTSDIR" "$APPLYDIR" "$INDEXTMP"; do
     [ -n "$d" ] || continue
     [ "$d" = "$WORK" ] && $SETTLE_FAILED && continue
     chmod -R u+w "$d" 2>/dev/null || :   # nix leaves read-only dirs behind
@@ -2341,14 +2344,37 @@ cmd_apply() {
 # an index written before nixarchy #493 carries no unfree or broken flags
 # at all, so every package on a stale index reads as free.
 cmd_reindex() {
+  local auto=false prio=() avail extra='{}'
+  case "$#:${1-}" in
+    0:) ;;
+    1:--auto) auto=true; prio=(nice -n 19) ;;
+    *) die "usage: nixarchy-pkg reindex [--auto]" ;;
+  esac
   need nixarchy-search
+  if $auto; then
+    # One rebuild peaked at 4.9 GiB (#148). An amount that cannot be read
+    # must not switch the automatic rebuild off.
+    avail=$(awk '$1 == "MemAvailable:" && $2 ~ /^[0-9]+$/ {print $2; exit}' \
+      "${NIXARCHY_PKG_MEMINFO:-/proc/meminfo}" 2>/dev/null) || avail=""
+    if [ -n "$avail" ] && [ "$avail" -lt 6291456 ]; then
+      jq -nc --argjson index "$(index_facts)" \
+        '{ok: false, indexStale: ($index.status != "fresh"), index: $index,
+          error: "less than 6 GiB of memory is free"}'
+      return 0
+    fi
+  fi
   # nixarchy-search builds the index, then opens its picker; with no
   # terminal the picker fails ("inappropriate ioctl for device") and the
   # script still exits 0. So its status says nothing, and the stamp is the
   # judge. stderr is kept for the reason when the index is still stale.
   local err facts opts errfile rc=0 start=$SECONDS
   private_dir APPLYDIR pkg-reindex; errfile=$APPLYDIR/err
-  NIXARCHY_IN_PICKER=1 setsid timeout -k 10 600 nixarchy-search --reindex \
+  # The builder moves a temporary file onto the index. On the same file system
+  # that is a rename, so a search never reads half of it.
+  mkdir -p "$CACHE_DIR" || die "cannot create $CACHE_DIR"
+  INDEXTMP=$(mktemp -d -p "$CACHE_DIR" pkg-reindex.XXXXXX) || die "cannot create a working directory in $CACHE_DIR"
+  TMPDIR=$INDEXTMP NIXARCHY_IN_PICKER=1 setsid timeout -k 10 600 \
+    ${prio[@]+"${prio[@]}"} nixarchy-search --reindex \
     </dev/null >/dev/null 2>"$errfile" 9>&- 8>&- &
   CHILD=$!
   wait "$CHILD" || rc=$?
@@ -2361,21 +2387,24 @@ cmd_reindex() {
   facts=$(index_facts)
   # The options come from the host's own flake. Reported beside the index,
   # never as the index failing.
-  opts=$("$SELF" options refresh </dev/null 2>/dev/null) || opts=""
-  jq -e . >/dev/null 2>&1 <<<"$opts" || opts='{"ok":false,"error":"options refresh gave no answer"}'
+  if ! $auto; then
+    opts=$("$SELF" options refresh </dev/null 2>/dev/null) || opts=""
+    jq -e . >/dev/null 2>&1 <<<"$opts" || opts='{"ok":false,"error":"options refresh gave no answer"}'
+    extra=$(jq -c '{options: .}' <<<"$opts")
+  fi
   if $late; then
-    jq -nc --argjson index "$facts" --argjson options "$opts" \
-      '{ok: false, indexStale: ($index.status != "fresh"), index: $index, options: $options,
-        error: "rebuilding the search index took longer than 10 minutes and was stopped"}'
+    jq -nc --argjson index "$facts" --argjson extra "$extra" \
+      '{ok: false, indexStale: ($index.status != "fresh"), index: $index,
+        error: "rebuilding the search index took longer than 10 minutes and was stopped"} + $extra'
     return 0
   fi
   if jq -e '.status == "fresh"' <<<"$facts" >/dev/null; then
-    jq -nc --argjson index "$facts" --argjson options "$opts" \
-      '{ok: true, indexStale: false, index: $index, options: $options, message: "index rebuilt"}'
+    jq -nc --argjson index "$facts" --argjson extra "$extra" \
+      '{ok: true, indexStale: false, index: $index, message: "index rebuilt"} + $extra'
     return 0
   fi
   err=$(tail -n 20 <<<"$err" | tail -c 65536)
-  jq -nc --arg err "$err" --argjson index "$facts" --argjson options "$opts" \
+  jq -nc --arg err "$err" --argjson index "$facts" --argjson extra "$extra" \
     --arg log "$CACHE_DIR/index-errors.log" '
     ($err | split("\n")
           | map(sub("^\\s+"; "") | sub("\\s+$"; ""))
@@ -2388,10 +2417,10 @@ cmd_reindex() {
               and (startswith("evaluation warning:") | not)))
           | .[-8:]) as $d
     | ([$d[] | select(startswith("indexing nixpkgs failed;") | not)] | last) as $why
-    | {ok: false, indexStale: true, index: $index, options: $options, detail: $d,
+    | {ok: false, indexStale: true, index: $index, detail: $d,
        error: ("the search index is still \($index.status): "
                + ($why // "nixarchy-search gave no reason")
-               + " -- see " + $log)}'
+               + " -- see " + $log)} + $extra'
 }
 
 cmd_state() {
@@ -2518,7 +2547,7 @@ readonly FLAKE_LIB="${FLAKE_LIB%/*}/../lib/flake.sh"
 main() {
   need jq
   local cmd=${1-}
-  [ -n "$cmd" ] || die "usage: nixarchy-pkg <state|search|toggle|pkg|opt|draft|flake|recover|pending|check [--dry-run]|options refresh|apply|reindex>"
+  [ -n "$cmd" ] || die "usage: nixarchy-pkg <state|search|toggle|pkg|opt|draft|flake|recover|pending|check [--dry-run]|options refresh|apply|reindex [--auto]>"
   shift
   case "$cmd" in
     state) cmd_state "$@" ;;

@@ -2095,6 +2095,72 @@ out=$(PATH="$ISTUB:$PATH" XDG_CACHE_HOME="$IC" XDG_CONFIG_HOME="$DCFG" "$ADAPTER
 check "search carries the index object" jq -e '.index.status == "fresh"' <<<"$out"
 rm -rf "$IC" "$ISTUB"
 
+# reindex --auto: what the panel runs by itself (#148). The stand-in notes
+# how it was run, makes a temporary file as the builder does, and publishes a
+# fresh index unless REINDEX_MODE says otherwise.
+echo "reindex --auto"
+ASTUB=$(mktemp -d); ACACHE=$(mktemp -d); ASTATE=$(mktemp -d)
+stub_search_vars "$ASTUB" /nix/store/n1-n1-source
+sed -i '$d' "$ASTUB/nixarchy-search"
+cat >> "$ASTUB/nixarchy-search" <<'SEOF'
+c=$XDG_CACHE_HOME/nixarchy; mkdir -p "$c"
+tmp=$(mktemp); echo "$tmp $(stat -c %d "$tmp") $(stat -c %d "$c") $(nice)" > "$STUB_DIR/ran"
+case "${REINDEX_MODE-}" in
+  exit*) exit "${REINDEX_MODE#exit}" ;;
+  hang) echo $$ > "$STUB_DIR/pid"; sleep 60; exit 0 ;;
+esac
+printf 'pkg\tfoo\tFoo thing\t\t\n' > "$tmp"; mv "$tmp" "$c/index.tsv"
+printf '%s\n' "$nixpkgs" "$walk" "$optionsjson" "$appindex" "$apptable" "$flatpakrows" "$pkgnewrow" > "$c/stamp"
+SEOF
+# areindex KB ARGS... -- KB available (or "none").
+areindex() {
+  local kb=$1; shift
+  rm -f "$ASTUB/ran"
+  if [ "$kb" = none ]; then rm -f "$ASTUB/mem"; else printf 'MemTotal: 99 kB\nMemAvailable:   %s kB\n' "$kb" > "$ASTUB/mem"; fi
+  PATH="$ASTUB:$PATH" STUB_DIR="$ASTUB" XDG_CACHE_HOME="$ACACHE" XDG_STATE_HOME="$ASTATE" XDG_CONFIG_HOME="$DCFG" \
+    NIXARCHY_FLAKE="$ACACHE/no-flake" NIXARCHY_PKG_MEMINFO="$ASTUB/mem" "$ADAPTER" reindex "$@" 2>&1 || true
+}
+same_device() { local tmp a b n; read -r tmp a b n < "$ASTUB/ran"; [ "$a" = "$b" ] && [[ $tmp == "$ACACHE"/nixarchy/* ]]; }
+no_leftovers() { [ -z "$(find "$ACACHE/nixarchy" "$ASTATE" -name 'pkg-reindex.*' -print -quit)" ]; }
+
+out=$(areindex 6291456 --auto)
+check "with 6 GiB free it rebuilds"       jq -e '.ok == true and .indexStale == false and .index.status == "fresh"' <<<"$out"
+check "and leaves the options alone"      jq -e 'has("options") | not' <<<"$out"
+check "the builder runs at low priority"  grep -q ' 19$' "$ASTUB/ran"
+check "its temporary file is in the cache directory" same_device
+check "and nothing stays behind"          no_leftovers
+rm -rf "$ACACHE/nixarchy"
+out=$(areindex 6291455 --auto)
+check "with less it refuses and says why" \
+  jq -e '.ok == false and .index.status == "missing" and .indexStale and (.error | contains("memory"))' <<<"$out"
+check "and does not run the builder"      not test -e "$ASTUB/ran"
+out=$(areindex 6291455)
+check "a rebuild a person asked for runs all the same" \
+  jq -e '.ok == true and .options.ok == false' <<<"$out"
+check "at normal priority"                grep -q " $(nice)\$" "$ASTUB/ran"
+check "its temporary file is there too"   same_device
+out=$(areindex none --auto)
+check "an unreadable amount of memory does not stop it" jq -e '.ok == true' <<<"$out"
+out=$(areindex 6291456 --autp)
+check "an unknown argument is refused"    jq -e '.ok == false and (.error | contains("usage"))' <<<"$out"
+check "and rebuilds nothing"              not test -e "$ASTUB/ran"
+out=$(REINDEX_MODE=exit124 areindex 6291456 --auto)
+check "a timeout says so"                 jq -e '.ok == false and (.error | contains("10 minutes"))' <<<"$out"
+out=$(REINDEX_MODE=exit137 areindex 6291456 --auto)
+check "one killed early is not a timeout" not grep -q '10 minutes' <<<"$out"
+# Stopped half-way: no builder and no directory stays.
+rm -f "$ASTUB/pid"
+( REINDEX_MODE=hang; export REINDEX_MODE; printf 'MemAvailable: 9999999 kB\n' > "$ASTUB/mem"
+  PATH="$ASTUB:$PATH" STUB_DIR="$ASTUB" XDG_CACHE_HOME="$ACACHE" XDG_STATE_HOME="$ASTATE" XDG_CONFIG_HOME="$DCFG" \
+    NIXARCHY_PKG_MEMINFO="$ASTUB/mem" exec "$ADAPTER" reindex --auto ) >/dev/null 2>&1 &
+apid=$!
+for _ in {1..100}; do [ -s "$ASTUB/pid" ] && break; sleep 0.1; done
+kill -TERM "$apid" 2>/dev/null || :
+wait "$apid" 2>/dev/null || :
+check "a stopped rebuild leaves no builder"   not kill -0 "$(cat "$ASTUB/pid")"
+check "and no directory"                      no_leftovers
+rm -rf "$ASTUB" "$ACACHE" "$ASTATE"
+
 # reindex: the reason a failed rebuild gives, minus the builder's noise.
 # rstub STDERR_TEXT EXIT -- a nixarchy-search that writes no index.
 rstub() {
