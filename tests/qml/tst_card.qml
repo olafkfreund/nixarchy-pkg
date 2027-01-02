@@ -1115,7 +1115,9 @@ TestCase {
     verify(line.text.includes("Esc, then R rebuilds it."), line.text)
     fakeModel.indexNote = "no memory"
     verify(line.text.includes("It was not rebuilt by itself: no memory."), line.text)
+    verify(Qt.colorEqual(byName(card, "indexAge").color, Commons.Color.urgent))
     fakeModel.reindexing = true
+    verify(Qt.colorEqual(byName(card, "indexAge").color, card.dim), "work under way is not an alarm")
     verify(line.text.includes("Warnings may be missing: the search index is being rebuilt."), line.text)
     verify(!line.text.includes("rebuilds it"), line.text)
     fakeModel.index = { status: "missing" }

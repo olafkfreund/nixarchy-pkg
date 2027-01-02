@@ -804,7 +804,7 @@ Item {
         textFormat: Text.PlainText
         font.family: root.fontFamily
         font.pixelSize: Style.font.title
-        color: Commons.Color.urgent
+        color: root.model && root.model.reindexing ? root.dim : Commons.Color.urgent
       }
 
       // Where the option list came from, so "your flake's" and "the system
