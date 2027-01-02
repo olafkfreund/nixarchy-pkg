@@ -767,6 +767,17 @@ TestCase {
     keyClick(Qt.Key_Backtab); compare(pkg.tabName, "Selection")
   }
 
+  function test_the_more_label_fits_a_narrow_menu() {
+    width = 720
+    fresh()
+    pkg.allTabs = false
+    pkg.state = {apps: [], packages: Array.from({ length: 100 }, (_, i) => ({ attr: "pkg" + i }))}
+    pkg.queued = 120
+    wait(0)
+    const header = findChild(keys, "header")
+    verify(header.contentWidth <= header.width, header.contentWidth + " in " + header.width)
+  }
+
   function test_f4_held_counts_once() {
     fresh()
     pkg.allTabs = false
@@ -788,6 +799,7 @@ TestCase {
     try {
       keys.handleKey({ key: Qt.Key_F4, modifiers: Qt.NoModifier, isAutoRepeat: false, accepted: false })
       compare(pkg.allTabs, false)
+      verify(pkg.detailText !== "" || pkg.showingLog || menu.keysOpen || form.open, "and the view stays open")
     } finally { pkg.detailText = ""; pkg.applying = false; menu.keysOpen = false; form.open = false }
   }
 

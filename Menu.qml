@@ -226,6 +226,11 @@ Item {
 
         function handleKey(event) {
           if (form.open) return            // the form owns the keyboard
+          // Nothing to show or hide while another view covers the tabs.
+          if (event.key === Qt.Key_F4 && (root.keysOpen || pkg.detailText !== "" || pkg.showingLog)) {
+            event.accepted = true
+            return
+          }
           if (root.keysOpen) {
             // The scroll keys read the sheet; anything else puts it away.
             if (!root.scrollView(keySheetView, event.key)) root.keysOpen = false
