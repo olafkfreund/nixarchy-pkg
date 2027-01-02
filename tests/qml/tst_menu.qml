@@ -29,6 +29,7 @@ TestCase {
   // next one's starting state: put back what the cases touch.
   function resetModel() {
     var m = PkgModel
+    m.allTabs = true
     if (m._writer.running) m._writer.complete("{}")
     if (m._optWriter.running) m._optWriter.complete("{}")
     m._writer.command = []
@@ -741,6 +742,65 @@ TestCase {
     verify(pkg.showingLog)
     verify(pkg.applyLog.slice(-1)[0].includes("build error"))
     verify(keys.activeFocus)
+  }
+
+  function test_f4_shows_and_hides_tabs() {
+    fresh()
+    pkg.allTabs = false
+    pkg.showTab("Queue")
+    keyClick(Qt.Key_Slash)
+    verify(search.activeFocus)
+    search.text = "ab"
+    keyClick(Qt.Key_F4)
+    verify(pkg.allTabs)
+    compare(search.text, "ab"); verify(search.activeFocus); compare(pkg.tabName, "Queue")
+    keyClick(Qt.Key_F4)
+    verify(!pkg.allTabs)
+    compare(search.text, "ab"); verify(search.activeFocus)
+    search.text = ""
+    pkg.showTab("Selection")
+    keyClick(Qt.Key_L); compare(pkg.tabName, "Queue")
+    keyClick(Qt.Key_H); compare(pkg.tabName, "Selection")
+    keyClick(Qt.Key_Right); compare(pkg.tabName, "Queue")
+    keyClick(Qt.Key_Left); compare(pkg.tabName, "Selection")
+    keyClick(Qt.Key_Tab); compare(pkg.tabName, "Queue")
+    keyClick(Qt.Key_Backtab); compare(pkg.tabName, "Selection")
+  }
+
+  function test_the_more_label_fits_a_narrow_menu() {
+    width = 720
+    fresh()
+    pkg.allTabs = false
+    pkg.state = {apps: [], packages: Array.from({ length: 100 }, (_, i) => ({ attr: "pkg" + i }))}
+    pkg.queued = 120
+    wait(0)
+    const header = findChild(keys, "header")
+    verify(header.contentWidth <= header.width, header.contentWidth + " in " + header.width)
+  }
+
+  function test_f4_held_counts_once() {
+    fresh()
+    pkg.allTabs = false
+    const event = repeat => ({ key: Qt.Key_F4, modifiers: Qt.NoModifier, isAutoRepeat: repeat, accepted: false })
+    keys.handleKey(event(false)); keys.handleKey(event(true)); keys.handleKey(event(true))
+    verify(pkg.allTabs)
+  }
+
+  function test_f4_does_nothing_over_the_list_data() {
+    return [{ tag: "details", on: () => { pkg.detailText = "x" } },
+            { tag: "build log", on: () => { pkg.applying = true; pkg.logDetached = false } },
+            { tag: "key sheet", on: () => { menu.keysOpen = true } },
+            { tag: "option form", on: () => { form.open = true } }]
+  }
+  function test_f4_does_nothing_over_the_list(row) {
+    fresh()
+    pkg.allTabs = false
+    row.on()
+    try {
+      keys.handleKey({ key: Qt.Key_F4, modifiers: Qt.NoModifier, isAutoRepeat: false, accepted: false })
+      compare(pkg.allTabs, false)
+      verify(pkg.detailText !== "" || pkg.showingLog || menu.keysOpen || form.open, "and the view stays open")
+    } finally { pkg.detailText = ""; pkg.applying = false; menu.keysOpen = false; form.open = false }
   }
 
   function test_narrow_menu_tabs_and_keyboard_details() {

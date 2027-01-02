@@ -185,7 +185,8 @@ Item {
       const tab = root.model ? tabRepeater.itemAt(root.model.tab) : null
       if (!tab) return
       const left = Math.min(tab.x, contentX)
-      const right = tab.x + tab.width - width
+      // The last tab brings the label behind it into view.
+      const right = (root.model.tab === root.model.tabs.length - 1 ? contentWidth : tab.x + tab.width) - width
       contentX = Math.max(0, Math.min(contentWidth - width, Math.max(left, right)))
     }
 
@@ -209,6 +210,7 @@ Item {
           required property int index
           required property string modelData
           readonly property bool current: root.model && root.model.tab === index
+          visible: root.model.tabShown(index)
           width: label.implicitWidth
           height: header.height
 
@@ -248,6 +250,24 @@ Item {
             visible: parent.current
             color: Commons.Color.menu.selectedText
           }
+        }
+      }
+
+      Text {
+        objectName: "moreTabs"
+        height: header.height
+        verticalAlignment: Text.AlignVCenter
+        text: root.model && root.model.allTabs ? "Less F4" : "More F4"
+        textFormat: Text.PlainText
+        font.family: root.fontFamily
+        font.pixelSize: Style.font.title
+        color: moreMouse.containsMouse ? root.fg : root.dim
+
+        MouseArea {
+          id: moreMouse
+          anchors.fill: parent
+          hoverEnabled: true
+          onClicked: if (root.model) root.model.setAllTabs(!root.model.allTabs)
         }
       }
     }

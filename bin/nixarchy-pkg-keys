@@ -24,6 +24,8 @@ UP  /  k                   -> Previous row
 LEFT  /  h                 -> Previous tab, from the list
 RIGHT  /  l                -> Next tab, from the list
 TAB  /  SHIFT + TAB        -> Next or previous tab, from the search field too
+F4                         -> Show Options, Drafts and Flakes too, or hide
+                              them again. The choice is remembered
 PAGE UP  /  PAGE DOWN      -> Ten rows at a time
 F2                         -> Open details for the selected row when available.
                               Arrow keys and Page Up / Down scroll. Other keys close it

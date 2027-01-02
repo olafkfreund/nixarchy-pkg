@@ -10,6 +10,9 @@ does not carry, which is most of them.
 
 ![Searching options](../img/07-options-search.png)
 
+Press `F4` if the menu does not show the **Options** tab. **Find** lists
+options too, up to 20 at a time.
+
 `/` searches. Each row shows the option's path and its description; the details beside it
 give the type, default and example. Until
 the first options refresh, the list comes from the system manual's
