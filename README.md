@@ -59,7 +59,7 @@ distribution, a shell framework, a module published on GitHub -- is not a
 package to add. It is an input to declare, and declaring one means editing
 `flake.nix`.
 
-The **Flakes** tab does that. Type a flakeref, press `RETURN`, and it shows
+The **Flakes** tab does that (`F4` shows it). Type a flakeref, press `RETURN`, and it shows
 what the flake exposes before anything is written: `nix flake show` usually
 needs no build (a flake using import-from-derivation can make it build; the
 adapter gives up after 120 s). Press `RETURN` again on *declare this as an

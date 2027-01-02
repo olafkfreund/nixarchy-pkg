@@ -4,7 +4,7 @@ title: The menu
 
 # The menu
 
-One card, eight tabs, a list, and the workflow status at the bottom. Everything in this
+One card, five tabs, a list, and the workflow status at the bottom. Everything in this
 manual happens on this surface, so it is worth thirty seconds.
 
 ![The menu, on the Find tab](../img/00-find.png)
@@ -14,15 +14,19 @@ manual happens on this surface, so it is worth thirty seconds.
 `TAB` and `SHIFT+TAB` work everywhere. In the list, `h` and `l` or `←` and
 `→` do the same.
 
+The menu starts with five tabs: **Find**, **Apps**, **Services**, **Selection**
+and **Queue**. `F4`, or a click on **More F4** behind them, shows **Options**,
+**Drafts** and **Flakes** too, and hides them again. Your choice is remembered.
+
 | Tab | What it lists |
 | --- | --- |
 | **Find** | What matches your text, from the next four. At most 20 options and 20 packages, best first, so type more to narrow a long list |
 | **Apps** | The curated catalogue — things nixarchy knows how to install properly |
 | **Services** | The same, for daemons |
 | **Selection** | The packages nixarchy manages for you, and `/` searches all of nixpkgs |
-| **Options** | Every NixOS option there is |
-| **Drafts** | Software nixpkgs does not carry |
-| **Flakes** | What a flakeref of its own carries — type one, `RETURN` lists it |
+| **Options** (`F4`) | Every NixOS option there is, and the ones you have set |
+| **Drafts** (`F4`) | Software nixpkgs does not carry |
+| **Flakes** (`F4`) | What a flakeref of its own carries — type one, `RETURN` lists it |
 | **Queue** | What the next apply will copy, and whether it evaluates — see [Applying](applying) |
 
 **Selection** shows how many packages are in your selection, whatever the

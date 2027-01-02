@@ -58,7 +58,7 @@ apply	1.35 0 1	Apply when you are ready'
 
 # Needs an empty selection, so it is shot before the sample is queued.
 readonly STILLS_EMPTY=$'empty	k:Tab k:Tab k:Tab w:0.5 p:04-packages-empty.png'
-readonly STILLS=$'find	t:lazygit w:2 p:00-find.png k:Escape w:0.4 t:google-chrome w:2 p:18-find-app.png
+readonly STILLS=$'find	k:F4 w:0.4 t:lazygit w:2 p:00-find.png k:F4 w:0.4 k:Escape w:0.4 t:google-chrome w:2 p:18-find-app.png
 apps	k:Tab w:0.5 p:01-apps.png k:slash t:term w:1 p:02-apps-filter.png
 services	k:Tab k:Tab w:0.5 p:03-services.png
 selection	k:Tab k:Tab k:Tab k:slash t:lazygit w:2 p:06-packages-search.png k:Escape w:0.4 k:slash t:google-chrome w:2 p:05-packages-unfree.png
@@ -135,6 +135,7 @@ F
     printf '{\n  inputs = {\n    tools.url = \"path:/home/dev/src/tools\";\n  };\n  outputs = _: { };\n}\n' >~/nixos/flake.nix
     (cd ~/nixos && nix flake lock) 2>/dev/null
     ln -sfn $build ~/.config/omarchy/plugins/nixarchy.pkg
+    mkdir -p ~/.local/state/nixarchy; echo all >~/.local/state/nixarchy/pkg-tabs # the scenes count all tabs
     omarchy theme set Gruvbox >/dev/null 2>&1
     omarchy-toggle-idle stay-awake >/dev/null # or it locks, and the keys go to the lock screen
     systemctl --user reset-failed tour-index 2>/dev/null

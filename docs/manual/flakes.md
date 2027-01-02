@@ -10,7 +10,7 @@ flake, and installing one is not adding a package. It is **declaring an
 input**, which means editing `flake.nix`: the one file this plugin otherwise
 never touches.
 
-The **Flakes** tab does that.
+The **Flakes** tab does that. Press `F4` if the menu does not show it.
 
 ## Looking before you leap
 

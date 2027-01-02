@@ -25,6 +25,9 @@ TestCase {
 
   function cleanup() {
     writeOutcomes.target = null
+    m.allTabs = true
+    m._tabsFile.failWrites = false
+    m._tabsFile.disk = ""
     if (m._writer.running) m._writer.complete("{}")
     if (m._optWriter.running) m._optWriter.complete("{}")
     m.busy = false
@@ -1484,6 +1487,97 @@ TestCase {
     m.index = { status: "stale", builtAt: null, changed: ["nixpkgs"] }
     compare(m.indexLine(2000), "index stale \u2014 r to rebuild \u2014 no memory")
     compare(m.searchProblem, "no search index yet")
+  }
+
+  // ---- five tabs, or all (#149) ------------------------------------------
+
+  function shownTabs() { return m.tabs.filter((t, i) => m.tabShown(i)).join(" ") }
+
+  function test_five_tabs_until_asked() {
+    m._tabsFile.disk = ""
+    m._readTabs()
+    compare(shownTabs(), "Find Apps Services Selection Queue")
+    m._tabsFile.disk = "nonsense\n"
+    m._readTabs()
+    compare(m.allTabs, false)
+    m.setAllTabs(true)
+    compare(shownTabs(), m.tabs.join(" "))
+  }
+
+  function test_steps_go_past_hidden_tabs() {
+    m.allTabs = false
+    m.showTab("Selection")
+    m.stepTab(1); compare(m.tabName, "Queue")
+    m.stepTab(1); compare(m.tabName, "Queue", "the end stays the end")
+    m.stepTab(-1); compare(m.tabName, "Selection")
+    m.showTab("Find")
+    m.stepTab(-1); compare(m.tabName, "Find")
+    m.allTabs = true
+    m.showTab("Selection")
+    m.stepTab(1); compare(m.tabName, "Options")
+  }
+
+  function test_showing_and_hiding_leaves_the_tab_alone() {
+    m.allTabs = false
+    m.showTab("Queue")
+    m.pendingData = { changes: [{ path: "/a" }, { path: "/b" }, { path: "/c" }], files: [] }
+    m.query = "x"
+    const at = m.cursor = Math.max(0, Math.min(1, m.count - 1)), tab = m.tab
+    for (var on of [true, false]) {
+      m.setAllTabs(on)
+      compare(m.tab, tab); compare(m.tabName, "Queue"); compare(m.query, "x"); compare(m.cursor, at)
+    }
+  }
+
+  function test_hiding_the_current_tab_goes_to_find() {
+    m.showTab("Flakes")
+    m.inspected = { ok: true, ref: "github:a/b" }
+    m.beginNaming()
+    verify(m.naming)
+    m.setAllTabs(false)
+    compare(m.tabName, "Find")
+    verify(!m.naming)
+  }
+
+  function test_a_hidden_tab_asked_for_by_name_is_shown() {
+    m.allTabs = false
+    m.showTab("Options")
+    compare(m.tabName, "Options")
+    compare(m.allTabs, true)
+  }
+
+  function test_the_choice_is_remembered() {
+    m.setAllTabs(false)
+    m.setAllTabs(true)
+    m.allTabs = false
+    m._readTabs()
+    compare(m.allTabs, true, "the last press counts")
+    m.setAllTabs(false)
+    m.allTabs = true
+    m._readTabs()
+    compare(m.allTabs, false)
+    verify(m._tabsFile.path.endsWith("/nixarchy/pkg-tabs"))
+  }
+
+  function test_a_choice_that_cannot_be_saved_says_so() {
+    m.setAllTabs(false)
+    m._tabsFile.failWrites = true
+    m.setAllTabs(true)
+    compare(m.allTabs, true)
+    verify(m.messageUrgent)
+    verify(m.message.includes("remember"), m.message)
+  }
+
+  // What only the hidden tab can do is one press away.
+  function test_a_part_written_option_is_removed_after_showing_all() {
+    m.state = { options: [{ path: "a.b", set: false, scope: "user" }] }
+    m.userScope = { available: true, reason: "" }
+    m.allTabs = false
+    m.setAllTabs(true)
+    m.showTab("Options")
+    compare(m.rowAt(0).path, "a.b")
+    m.activate()
+    compare(m._writer.command.slice(1), ["opt", "remove", "--scope", "user", "a.b"])
   }
 
   function test_setTab_clears_the_search() {

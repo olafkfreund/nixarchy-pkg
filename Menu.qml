@@ -293,6 +293,9 @@ Item {
             case Qt.Key_F3:
               if (!event.isAutoRepeat) root.showLog()
               event.accepted = true; return
+            case Qt.Key_F4:
+              if (!event.isAutoRepeat) pkg.setAllTabs(!pkg.allTabs)
+              event.accepted = true; return
             case Qt.Key_Escape:
               // One step back per press: a running check, the inspection,
               // then the field, then the menu. Clearing all at once loses a
@@ -322,10 +325,10 @@ Item {
             case Qt.Key_Home:  pkg.cursor = 0; event.accepted = true; return
             // A field passes these on when its caret is already at the end;
             // changing tab then would throw away what was typed (#117).
-            case Qt.Key_Left:  if (!search.activeFocus) pkg.setTab(pkg.tab - 1); event.accepted = true; return
-            case Qt.Key_Right: if (!search.activeFocus) pkg.setTab(pkg.tab + 1); event.accepted = true; return
-            case Qt.Key_Tab:   pkg.setTab(pkg.tab + 1); event.accepted = true; return
-            case Qt.Key_Backtab: pkg.setTab(pkg.tab - 1); if (pkg.tab === 0) root.focusTab(); event.accepted = true; return
+            case Qt.Key_Left:  if (!search.activeFocus) pkg.stepTab(-1); event.accepted = true; return
+            case Qt.Key_Right: if (!search.activeFocus) pkg.stepTab(1); event.accepted = true; return
+            case Qt.Key_Tab:   pkg.stepTab(1); event.accepted = true; return
+            case Qt.Key_Backtab: pkg.stepTab(-1); if (pkg.tab === 0) root.focusTab(); event.accepted = true; return
             case Qt.Key_Return:
             case Qt.Key_Enter:
               if (pkg.packageRow() && (event.modifiers & Qt.ControlModifier)) {
@@ -406,8 +409,8 @@ Item {
             switch (event.key) {
               case Qt.Key_J: pkg.moveCursor(1);  event.accepted = true; return
               case Qt.Key_K: pkg.moveCursor(-1); event.accepted = true; return
-              case Qt.Key_H: pkg.setTab(pkg.tab - 1); event.accepted = true; return
-              case Qt.Key_L: pkg.setTab(pkg.tab + 1); event.accepted = true; return
+              case Qt.Key_H: pkg.stepTab(-1); event.accepted = true; return
+              case Qt.Key_L: pkg.stepTab(1); event.accepted = true; return
               case Qt.Key_Slash: search.forceActiveFocus(); event.accepted = true; return
               // Shift+A is handled above: this block only ever sees a key
               // pressed with no modifiers at all.

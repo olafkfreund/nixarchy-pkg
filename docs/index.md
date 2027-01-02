@@ -63,7 +63,7 @@ menu, driven from the keyboard.</p>
   <div>
     <div class="step">3 · Set an option</div>
     <h3>A form built from the option's type</h3>
-    <p>The Options tab searches NixOS options. <code>RETURN</code> opens a form
+    <p>The Options tab (<code>F4</code> shows it) searches NixOS options. <code>RETURN</code> opens a form
     made from the option's declared type: a toggle for a boolean, a list
     editor for a list, its own example to edit when the type has no
     one-word answer. An option you have already set opens on its value.</p>

@@ -169,7 +169,7 @@ Which JSON fields are stable: `docs/manual/from-a-terminal.md`.
 | changed since it was read, or is no longer there | Read the file again, show the person the line as it is now, and ask before retrying. |
 | is still referred to at … | Remove that use of the input first. |
 
-If the panel shows "queue unknown", run `pending` to see why. If the Flakes tab finds no flake, check `flakeDir` and `flakeFound` in `state`. More cases: `docs/manual/troubleshooting.md`.
+If the panel shows "queue unknown", run `pending` to see why. The panel starts with five tabs; `F4` shows Options, Drafts and Flakes. If the Flakes tab finds no flake, check `flakeDir` and `flakeFound` in `state`. More cases: `docs/manual/troubleshooting.md`.
 
 ## Change the code
 

@@ -52,6 +52,9 @@ TestCase {
     property var tabs: ["Find", "Apps", "Services", "Selection", "Options", "Drafts", "Flakes", "Queue"]
     property string tabName: "Apps"
     property int tab: tabs.indexOf(tabName)
+    property bool allTabs: true
+    function tabShown(i) { return allTabs || !["Options", "Drafts", "Flakes"].includes(tabs[i]) }
+    function setAllTabs(on) { allTabs = on }
     property int cursor: 0
     property int count: 3
     function rows() { return theRows }
@@ -332,6 +335,21 @@ TestCase {
       fakeModel.neverApplied = false
       win.width = 800
     }
+  }
+
+  function test_the_strip_shows_five_tabs_or_all() {
+    const names = ["Options", "Drafts", "Flakes"], more = byName(card, "moreTabs")
+    const drawn = () => elidables(byName(card, "header"), []).filter(t => t.visible).map(t => t.text)
+    try {
+      fakeModel.allTabs = false
+      verify(names.every(n => !drawn().includes(n)), drawn().join())
+      verify(drawn().some(t => t.startsWith("Selection")) && drawn().includes("More F4"), drawn().join())
+      wait(0)
+      mouseClick(more)
+      verify(fakeModel.allTabs)
+      verify(names.every(n => drawn().includes(n)), drawn().join())
+      verify(drawn().includes("Less F4"))
+    } finally { fakeModel.allTabs = true }
   }
 
   function test_dim_is_fg_at_lower_alpha() {

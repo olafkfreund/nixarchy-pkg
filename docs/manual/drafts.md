@@ -11,6 +11,8 @@ On Arch this is where you would reach for the AUR. There is no AUR here, and
 the honest equivalent is: somebody has to write a derivation. A draft is the
 machine's first attempt at one.
 
+Press `F4` if the menu does not show this tab.
+
 ## Drafting
 
 From a terminal:

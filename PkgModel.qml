@@ -36,6 +36,31 @@ Singleton {
 
   readonly property var tabs: ["Find", "Apps", "Services", "Selection", "Options", "Drafts", "Flakes", "Queue"]
   property int tab: 0
+
+  // The everyday tabs, or all of them. A hidden tab keeps its number: the
+  // strip does not draw it and a step goes past it.
+  property bool allTabs: false
+  function tabShown(i) { return allTabs || !["Options", "Drafts", "Flakes"].includes(tabs[i]) }
+
+  function setAllTabs(on) {
+    allTabs = on
+    if (!tabShown(tab)) showTab("Find")
+    _tabsFile.setText(on ? "all\n" : "few\n")
+  }
+
+  // The panel's own memory, not the adapter's: a state answer that began
+  // before a press must not undo it.
+  property FileView _tabsFile: FileView {
+    path: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/nixarchy/pkg-tabs"
+    blockLoading: true
+    blockWrites: true
+    atomicWrites: true
+    printErrors: false
+    onSaveFailed: root.reportError("could not remember the tabs; this choice holds until the next login")
+  }
+  function _readTabs() { allTabs = _tabsFile.text().trim() === "all" }
+  Component.onCompleted: _readTabs()
+
   // The number a tab label carries, or "" for none. Same rule as the bar badge.
   function tabCount(i) {
     if (tabs[i] === "Selection") return state && state.packages ? String(state.packages.length) : ""
@@ -332,7 +357,18 @@ Singleton {
     cursor = Math.max(0, Math.min(n - 1, cursor + delta))
   }
 
-  function showTab(name) { setTab(tabs.indexOf(name)) }
+  function showTab(name) {
+    const i = tabs.indexOf(name)
+    if (i >= 0 && !tabShown(i)) allTabs = true
+    setTab(i)
+  }
+
+  // One tab to the left (-1) or right (1). At an end it stays.
+  function stepTab(d) {
+    let i = tab + d
+    while (i >= 0 && i < tabs.length && !tabShown(i)) i += d
+    setTab(i)
+  }
 
   function setTab(i) {
     var next = Math.max(0, Math.min(tabs.length - 1, i))
