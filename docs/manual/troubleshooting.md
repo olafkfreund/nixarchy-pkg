@@ -44,17 +44,27 @@ The index is stale. A search index built before unfree and broken flags
 existed carries none of them, so *every* package reads as free.
 
 The footer says so, for example **index built 14 days ago — r to rebuild —
-nixpkgs and 4 more changed**. Press `r`. It takes about 45 seconds. (An older
-adapter says only **index stale — r to rebuild**.)
+nixpkgs and 4 more changed**. The panel rebuilds it by itself when it opens,
+which takes a minute or more. (An older adapter says only **index stale — r to
+rebuild**.)
+
+If it stays stale, the footer and the package search give the reason:
+
+- `less than 6 GiB of memory is free`: a rebuild can need 5 GiB, so the panel
+  does not start one by itself. Close something large, or press `r` to rebuild
+  all the same.
+- Anything else: the rebuild failed. Press `r` to try again. The panel itself
+  tries again only after an apply or a new login.
 
 An absent flag is absent evidence, not a "no".
 
 ## "the search index is still stale"
 
-`r` ran the rebuild and the index did not come out fresh. The message line
-says why in one line, as `the search index is still stale: <reason> -- see
-<cache>/index-errors.log`. `reindex` also returns the last lines of the
-builder's output in `detail`, and `~/.cache/nixarchy/index-errors.log` holds
+The rebuild ran and the index did not come out fresh. After `r` the message
+line says why, after an automatic rebuild the footer does, in one line, as `the
+search index is still stale: <reason> -- see <cache>/index-errors.log`.
+`reindex` also returns the last lines of the builder's output in `detail`, and
+`~/.cache/nixarchy/index-errors.log` holds
 more; the log may be from an earlier run. To see the builder's own output,
 run `nixarchy search` in a terminal.
 

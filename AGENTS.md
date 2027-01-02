@@ -66,7 +66,7 @@ Rebuild the way that machine is normally rebuilt. If the plugin was never on, en
 o.bind("SUPER + ALT + N", "Packages", "nixarchy-plugin nixarchy.pkg")
 ```
 
-Two one-time steps make search complete. Neither needs root:
+Search needs an index and a list of options. The panel makes both by itself when it opens, if 6 GiB of memory is free. For use without the panel, make them once. Neither needs root:
 
 ```bash
 P=~/.config/omarchy/plugins/nixarchy.pkg/bin/nixarchy-pkg
@@ -151,7 +151,7 @@ $P apply    # the last line is {"nixarchyPkgApply": {"ok", "exit", "message"}}
 | `flake add [--no-follows] [--no-flake] <name> <ref>` | declare and lock an input | system flake |
 | `flake update\|remove <name>` | `remove` takes only inputs added here | system flake |
 | `recover [--discard]` | undo, or keep, an interrupted write | selection or flake |
-| `options refresh`, `reindex` | rebuild caches | cache |
+| `options refresh`, `reindex` | rebuild caches; `reindex` does both | cache |
 | `apply [--pin <part>=<sha256>]` | **rebuild and switch** | **the system** |
 
 `pkg` and `opt` take `--scope user` for the person's own Home Manager. If `state` has `userScope.available: false`, its `reason` says why.

@@ -19,8 +19,8 @@ the first options refresh, the list comes from the system manual's
 
 The list is read from your own flake: the options of the host you are on,
 including those your modules declare and the `programs.nixarchy.*` ones. It
-is read when the index is rebuilt (`r`) and after every apply, in the
-background, and cached.
+is read when the panel first opens, when you press `r` and after every
+apply, in the background, and cached.
 
 - The footer says `options: system manual` until that has happened. The
   list is then NixOS's manual, which does not know your own modules.
