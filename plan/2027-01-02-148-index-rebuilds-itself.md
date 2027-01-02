@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 issue: 148
 tiers:
   1: "standard — new branch in one command, with regression tests"
