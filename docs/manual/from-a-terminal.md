@@ -37,7 +37,7 @@ declining to do something is an answer.
 | `pending` | What would change on the next apply |
 | `check [--dry-run]` | Evaluate a private copy of the flake with the queued selection |
 | `apply [--pin <part>=<sha256>]` | The rebuild. Streams a log, then one JSON object |
-| `reindex` | Rebuild the search index. About a minute |
+| `reindex [--auto]` | Rebuild the search index and read the options. A minute or more. `--auto` is for the panel |
 
 ## Option values
 
@@ -218,6 +218,10 @@ When the index is still stale afterwards, `ok` is `false`, `error` is one line
 (`the search index is still stale: <reason> -- see <cache>/index-errors.log`),
 and `detail` is an array of the last lines `nixarchy-search` wrote, up to 8,
 without its progress messages and evaluation warnings.
+
+`reindex --auto` is what the panel runs by itself. It rebuilds the index only,
+at low priority, and carries no `options`. With less than 6 GiB of memory free
+it does nothing and answers `ok: false`, with `error` giving the reason.
 
 ## What is stable and what is not
 

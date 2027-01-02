@@ -31,6 +31,15 @@ TestCase {
     m.reindexing = false
     m._reindexAnswered = false
     m._reindexer.running = false
+    m._reindexer.command = []
+    m._reindexQuiet = false
+    m._indexAuto = false
+    m.indexNote = ""
+    m._optionsWanted = false
+    m.state = ({})
+    m.query = ""
+    m.searchError = ""
+    m._searchGeneration++
     m.applying = false
     m.applyLog = []
     m.applyOutcome = ""
@@ -1162,7 +1171,7 @@ TestCase {
     m.refreshOptions()
     m._apply.stdout.feed('{"nixarchyPkgApply":{"ok":true,"message":"applied"}}')
     compare(m._readerAgain, true)
-    compare(m._optionsAgain, true)
+    compare(m._optionsWanted, true)
     m._reader.deliver(JSON.stringify({ ok: true, apps: [], services: [], packages: [], options: [] }))
     m._optionsRefresh.deliver(JSON.stringify({ ok: true, source: "flake" }))
     compare(m._reader.running, true, "state runs again after the first answer")
@@ -1197,10 +1206,284 @@ TestCase {
 
   function test_successful_apply_refreshes_options() {
     m._apply.stdout.feed('{"nixarchyPkgApply":{"ok":false,"message":"nope"}}')
+    readState("fresh")
     compare(m._optionsRefresh.running, false, "not after a failed apply")
     m._apply.stdout.feed('{"nixarchyPkgApply":{"ok":true,"message":"applied"}}')
+    readState("fresh")
     compare(m._optionsRefresh.running, true)
     compare(m._optionsRefresh.command.join(" "), m.script + " options refresh")
+  }
+
+  // ---- the index rebuilds itself (#148) ---------------------------------
+
+  // Answers the state read under way, or a new one, as the adapter would.
+  function readState(status, more) {
+    if (!m._reader.running) m.refresh()
+    m._reader.deliver(JSON.stringify(Object.assign({
+      ok: true, apps: [], services: [], packages: [], flakeFound: true,
+      indexStale: status !== "fresh", index: { status: status, builtAt: null, changed: null },
+      optionsInfo: { source: "flake", stale: false }
+    }, more || {})))
+  }
+  function autoRuns() { return m._reindexer.running && m._reindexer.command.slice(1).join(" ") === "reindex --auto" }
+  function answerIndex(o) { m._reindexer.complete(JSON.stringify(o)) }
+  readonly property var rebuilt: ({ ok: true, indexStale: false, index: { status: "fresh" }, message: "index rebuilt" })
+  readonly property var refused: ({ ok: false, indexStale: true, index: { status: "stale" }, error: "less than 6 GiB of memory is free" })
+
+  function test_auto_index_starts_only_when_needed_data() {
+    return [{ tag: "stale", starts: true }, { tag: "missing", starts: true }, { tag: "fresh", starts: false }]
+  }
+  function test_auto_index_starts_only_when_needed(row) {
+    readState(row.tag)
+    compare(autoRuns(), row.starts)
+    compare(m.reindexing, row.starts)
+    compare(m.message, "")
+    compare(m.optionsReading, false, "this rebuild does not read the options")
+  }
+
+  function test_auto_index_waits_for_an_apply() {
+    m.applying = true
+    readState("stale")
+    verify(!m._reindexer.running)
+    m._apply.stdout.feed('{"nixarchyPkgApply":{"ok":false,"message":"nope"}}')
+    readState("stale")
+    verify(autoRuns())
+  }
+
+  function test_auto_index_waits_for_an_options_read() {
+    m.refreshOptions()
+    readState("stale")
+    verify(!m._reindexer.running)
+    m._optionsRefresh.feedAnswer('{"ok":true,"source":"flake"}')
+    verify(!m._reindexer.running, "the process has not ended")
+    m._optionsRefresh.running = false
+    verify(autoRuns())
+  }
+
+  function test_auto_index_leaves_a_manual_rebuild_alone() {
+    m.reindex()
+    readState("stale")
+    compare(m._reindexer.command.slice(1), ["reindex"])
+  }
+
+  function test_r_during_an_auto_rebuild() {
+    readState("stale")
+    compare(m.reindex(), false)
+    compare(m.message, "already rebuilding the index")
+    verify(autoRuns())
+  }
+
+  function test_options_follow_the_index() {
+    readState("stale", { optionsInfo: { source: "flake", stale: true } })
+    verify(autoRuns())
+    verify(!m._optionsRefresh.running)
+    answerIndex(rebuilt)
+    readState("fresh", { optionsInfo: { source: "flake", stale: true } })
+    verify(m._optionsRefresh.running)
+    verify(!m._reindexer.running)
+  }
+
+  function test_options_follow_a_refused_rebuild() {
+    readState("stale", { optionsInfo: { source: "flake", stale: true } })
+    answerIndex(refused)
+    readState("stale", { optionsInfo: { source: "flake", stale: true } })
+    verify(m._optionsRefresh.running)
+  }
+
+  function test_options_never_read_data() {
+    return [{ tag: "with a flake", found: true }, { tag: "without a flake", found: false }]
+  }
+  function test_options_never_read(row) {
+    const s = { flakeFound: row.found, optionsInfo: { source: "system", stale: false } }
+    readState("fresh", s)
+    compare(m._optionsRefresh.running, row.found)
+    if (!row.found) return
+    m._optionsRefresh.complete('{"ok":false,"error":"no"}')
+    readState("fresh", s)
+    verify(!m._optionsRefresh.running, "one try")
+  }
+
+  function test_auto_index_failure_is_not_repeated() {
+    readState("stale")
+    answerIndex(refused)
+    compare(m.indexNote, "less than 6 GiB of memory is free")
+    verify(m._reader.running, "a state read follows")
+    readState("stale")
+    verify(!m._reindexer.running)
+    compare(m.indexNote, "less than 6 GiB of memory is free")
+    readState("fresh")
+    compare(m.indexNote, "")
+    readState("stale")
+    verify(autoRuns(), "a new update is a new reason")
+  }
+
+  function test_auto_index_dies_or_cannot_start() {
+    readState("stale")
+    m._reindexer.finish(1)
+    compare(m.reindexing, false)
+    verify(m.indexNote.includes("exit 1"), m.indexNote)
+    compare(m.message, "")
+    m._indexAuto = false
+    m._reindexer.failNextStart = true
+    readState("stale")
+    m._reindexer.failToStart()
+    tryCompare(m, "indexNote", startError)
+    compare(m.reindexing, false)
+    compare(m.message, "")
+    readState("stale")
+    verify(!m._reindexer.running)
+  }
+
+  // The apply ends first, or the rebuild does. Either way the index of the
+  // system before the apply does not count as the new one.
+  function test_apply_during_an_auto_rebuild_data() {
+    return [{ tag: "apply ends first", applyFirst: true }, { tag: "rebuild ends first", applyFirst: false }]
+  }
+  function test_apply_during_an_auto_rebuild(row) {
+    const applied = '{"nixarchyPkgApply":{"ok":true,"message":"applied"}}'
+    readState("stale")
+    m.applying = true
+    if (row.applyFirst) {
+      m._apply.stdout.feed(applied)
+      readState("stale")
+      answerIndex(rebuilt)
+    } else {
+      answerIndex(rebuilt)
+      readState("fresh")
+      m._apply.stdout.feed(applied)
+    }
+    verify(!m._reindexer.running)
+    readState("stale")
+    verify(autoRuns())
+  }
+
+  function test_auto_index_keeps_what_is_on_screen_data() {
+    return [{ tag: "rebuilt", end: () => answerIndex(rebuilt) },
+            { tag: "refused", end: () => answerIndex(refused) },
+            { tag: "no start", end: () => m._reindexer.failToStart() }]
+  }
+  function test_auto_index_keeps_what_is_on_screen(row) {
+    m._reindexer.failNextStart = row.tag === "no start"
+    readState("stale")
+    m.reportError("that package is broken")
+    m._armedAddText = m.message
+    m.armedAdd = "x"
+    row.end()
+    wait(0)
+    compare(m.message, "that package is broken")
+    verify(m.messageUrgent)
+    compare(m.armedAdd, "x")
+    m.armedAdd = ""
+  }
+
+  // The first index: a search refused for want of it is asked again, whether
+  // its answer comes before or after the rebuild's.
+  function test_first_index_repeats_the_search_data() {
+    return [{ tag: "Options, answered before", tab: "Options", late: false },
+            { tag: "Options, answered after", tab: "Options", late: true },
+            { tag: "Selection, answered before", tab: "Selection", late: false },
+            { tag: "Selection, answered after", tab: "Selection", late: true }]
+  }
+  function test_first_index_repeats_the_search(row) {
+    const none = JSON.stringify({ ok: false, error: "no search index yet" })
+    readState("missing")
+    m.showTab(row.tab)
+    m.query = "git"
+    m.runSearch()
+    if (!row.late) {
+      m._searcher.deliver(none)
+      verify(m.searchProblem.includes("building the search index"), m.searchProblem)
+    }
+    answerIndex(rebuilt)
+    if (row.late) m._searcher.deliver(none)
+    verify(m._searcher.running)
+    m._searcher.deliver(JSON.stringify({ ok: true, query: "git", rows: [{ name: "git" }], indexStale: false }))
+    compare(m.results.length, 1)
+    compare(m.searchProblem, "")
+  }
+
+  // Rows from the old index carry its warnings. They are asked for again, and
+  // the cursor stays on its package.
+  function test_rebuild_refreshes_the_warnings_on_screen_data() {
+    return [{ tag: "Selection" }, { tag: "Find" }]
+  }
+  function test_rebuild_refreshes_the_warnings_on_screen(row) {
+    readState("stale")
+    searchFor(row.tag, [{ kind: "pkg", name: "git", flags: [] }, { kind: "pkg", name: "gitui", flags: [] }])
+    m.cursor = 1
+    answerIndex(rebuilt)
+    verify(m._searcher.running)
+    readState("fresh")
+    m._searcher.deliver(JSON.stringify({ ok: true, query: "git", indexStale: false, rows: [
+      { kind: "pkg", name: "git-new", flags: [] }, { kind: "pkg", name: "git", flags: [] }, { kind: "pkg", name: "gitui", flags: ["insecure"] }] }))
+    compare(m.rowAt(m.cursor).name, "gitui")
+    m.activate()
+    verify(m.message.includes("security"), m.message)
+    verify(!m._writer.running)
+  }
+
+  function test_refused_rebuild_does_not_search_again() {
+    readState("stale")
+    searchFor("Find", [{ kind: "pkg", name: "git", flags: [] }])
+    answerIndex(refused)
+    verify(!m._searcher.running)
+  }
+
+  function test_rebuild_keeps_a_confirmation_that_still_holds_data() {
+    return [{ tag: "same warning", flags: ["broken"], keeps: true },
+            { tag: "another warning", flags: ["broken", "insecure"], keeps: false },
+            { tag: "no warning", flags: [], keeps: false }]
+  }
+  function test_rebuild_keeps_a_confirmation_that_still_holds(row) {
+    readState("stale")
+    searchFor("Find", [{ kind: "pkg", name: "git", flags: ["broken"] }])
+    m.cursor = 0
+    m.activate()
+    compare(m.armedAdd, "system:git")
+    answerIndex(rebuilt)
+    m._searcher.deliver(JSON.stringify({ ok: true, query: "git", indexStale: false, rows: [{ kind: "pkg", name: "git", flags: row.flags }] }))
+    compare(m.armedAdd !== "", row.keeps)
+    compare(m.message !== "", row.keeps)
+  }
+
+  function searchFor(tab, rows) {
+    m.showTab(tab)
+    m.query = "git"
+    m.runSearch()
+    m._searcher.deliver(JSON.stringify({ ok: true, query: "git", indexStale: true, rows: rows }))
+  }
+
+  function test_background_work_resumes_after_an_apply_without_a_result() {
+    m.apply()
+    readState("stale")
+    verify(!m._reindexer.running)
+    m._apply.finish(1)
+    tryCompare(m, "applying", false)
+    verify(m._reader.running, "the end of the apply asks for the state")
+    readState("stale")
+    verify(autoRuns())
+  }
+
+  function test_auto_index_without_an_answer_says_so() {
+    readState("stale")
+    m._reindexer.complete("", 0)
+    verify(m.indexNote.includes("without answering"), m.indexNote)
+  }
+
+  function test_index_texts_while_rebuilding() {
+    m.index = { status: "stale", builtAt: 1, changed: null }
+    m.reindexing = true
+    compare(m.indexLine(2000), "rebuilding the search index\u2026")
+    m.index = { status: "missing" }
+    compare(m.indexLine(2000), "building the search index\u2026")
+    m.reindexing = false
+    m.indexNote = "no memory"
+    compare(m.indexLine(2000), "no search index \u2014 r to build it \u2014 no memory")
+    m.searchError = "no search index yet"
+    compare(m.searchProblem, "no search index yet \u2014 no memory")
+    m.index = { status: "stale", builtAt: null, changed: ["nixpkgs"] }
+    compare(m.indexLine(2000), "index stale \u2014 r to rebuild \u2014 no memory")
+    compare(m.searchProblem, "no search index yet")
   }
 
   function test_setTab_clears_the_search() {

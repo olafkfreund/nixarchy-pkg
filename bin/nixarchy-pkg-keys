@@ -73,7 +73,8 @@ SHIFT + A                  -> Apply in a terminal instead, also pressed
                               twice. The route for a host with no polkit
                               agent to answer pkexec, and for any apply that
                               asks something the panel cannot show
-r  /  SHIFT + R            -> Rebuild the search index (about a minute)
+r  /  SHIFT + R            -> Rebuild the search index (a minute or more). The
+                              panel does it by itself when the index is old
 ?                          -> This sheet. j / k, PAGE UP / PAGE DOWN and
                               HOME / END scroll it; any other key closes it
 -- Option form --------------------

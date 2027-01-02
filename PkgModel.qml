@@ -55,6 +55,10 @@ Singleton {
   property string query: ""
   property bool searchLoading: false
   property string searchError: ""
+  // The same, in the words that fit while there is no index (#148).
+  readonly property string searchProblem: searchError === "" || !index || index.status !== "missing" ? searchError
+    : reindexing ? "building the search index -- results appear when it is done"
+    : searchError + (indexNote ? " \u2014 " + indexNote : "")
 
   // The Flakes tab. `inspected` is what `flake show` last answered about
   // a flakeref, kept apart from `state` the way `results` is kept apart
@@ -114,7 +118,7 @@ Singleton {
   property string optionsSource: ""
   property bool optionsStale: false
   property string optionsError: ""
-  readonly property bool optionsReading: _optionsRefresh.running || reindexing
+  readonly property bool optionsReading: _optionsRefresh.running || (reindexing && !_reindexQuiet)
   readonly property string optionsStatus: {
     if (optionsReading) return "options: reading your flake\u2026"
     if (optionsError !== "") return "options: " + optionsError
@@ -122,8 +126,16 @@ Singleton {
     if (optionsSource === "flake" && optionsStale) return "options: your flake (stale)"
     return ""
   }
-  // One automatic refresh per panel session for a stale cache found on opening.
+  // One automatic refresh per panel session for a cache found stale, or never
+  // read, on opening; and one after each apply.
   property bool _optionsAuto: false
+  property bool _optionsWanted: false
+  // One automatic rebuild per reason: again only after a fresh index or an apply.
+  property bool _indexAuto: false
+  // The running rebuild is the panel's own, so it leaves the message line alone.
+  property bool _reindexQuiet: false
+  // Why the last automatic rebuild did not help.
+  property string indexNote: ""
   property var index: null
   property bool busy: false
   property bool reindexing: false
@@ -213,11 +225,13 @@ Singleton {
   // selected wherever it lands. If it is gone nothing is, so the next RETURN
   // cannot act on whatever took its place.
   function changeRows(change) {
-    if (tabName !== "Find" || !searching) { change(); return }
+    // Results are dropped with their query, so any still here answer this one.
+    if (!searching || (tabName !== "Find" && !(indexTab && results.length > 0))) { change(); return }
     const key = r => [viewOf(r), r.scope || "", r.id || r.name].join("\t")
     const row = rowAt(cursor), had = row ? key(row) : "", none = cursor < 0
     change()
     cursor = had !== "" ? rows().findIndex(r => key(r) === had) : none ? -1 : 0
+    if (tabName !== "Find" && cursor < 0) cursor = 0
   }
 
   function rows() {
@@ -527,24 +541,37 @@ Singleton {
   }
 
   // Reindex only writes the cache; its own process leaves the writer free.
-  // The answer carries indexStale, so no state read races with _reader.
   property AdapterProcess _reindexer: AdapterProcess {
     stdout: StdioCollector {
       onStreamFinished: {
         if (text.length > 0) root._reindexAnswered = true
-        root._absorb(text, false)
-        if (root.tabName === "Find") root.runSearch()
+        if (root._reindexQuiet) root._absorbQuietIndex(text)
+        else root._absorb(text, false)
+        // Rows on screen carry the warnings of the index they came from.
+        if (!root._reindexQuiet || root.indexNote === "") root.runSearch()
       }
     }
     onExited: function (code, status) {
-      root.reindexing = false
-      if (code !== 0 && !root._reindexAnswered)
-        root.reportError("the index rebuild ended without answering (exit " + code + ")")
+      root._endIndex(!root._reindexAnswered && (code !== 0 || root._reindexQuiet)
+                     ? "the index rebuild ended without answering (exit " + code + ")" : "")
     }
-    onStartFailed: {
-      root.reindexing = false
-      root.reportError(root._startError)
-    }
+    onStartFailed: root._endIndex(root._startError)
+  }
+
+  // Only a state read says whether the index is fresh now: the system may have
+  // changed since the rebuild looked.
+  function _endIndex(error) {
+    reindexing = false
+    if (error && _reindexQuiet) indexNote = error
+    else if (error) reportError(error)
+    _readState()
+  }
+
+  function _absorbQuietIndex(text) {
+    if (text === "") return
+    var data = null
+    try { data = JSON.parse(text) } catch (e) {}
+    indexNote = !data ? "could not read the adapter" : data.ok === true ? "" : String(data.error || "the rebuild failed")
   }
 
   // The `options` object of search and reindex, or `optionsInfo` of state.
@@ -561,23 +588,31 @@ Singleton {
     if (refreshAnswer && o.ok === true) root.optionsError = ""
   }
 
-  // A stale cache found on opening is refreshed once, in the background.
-  function _optionsAutoRefresh() {
-    if (root._optionsAuto || !root.optionsStale || root.optionsSource !== "flake") return
-    root._optionsAuto = true
-    root.refreshOptions()
+  // What the panel does by itself, one thing at a time: first the index, then
+  // the options. Runs after each state read and each options read.
+  function _background() {
+    if (applying || reindexing || _optionsRefresh.running || !_optionsAbsorbed) return
+    if (indexStale && !_indexAuto) {
+      _indexAuto = true
+      _launchIndex(true)
+    } else if (_optionsWanted || (!_optionsAuto && (optionsSource === "flake" && optionsStale
+               || optionsSource === "system" && state.flakeFound === true))) {
+      _optionsAuto = true
+      refreshOptions()
+    }
   }
 
   function refreshOptions() {
     if (_optionsRefresh.running || !_optionsAbsorbed) { _optionsAgain = true; return }
     _optionsAbsorbed = false
+    _optionsWanted = false
     _optionsRefresh.launch([script, "options", "refresh"])
   }
 
   function _optionsRerun() {
-    if (!_optionsAgain || _optionsRefresh.running || !_optionsAbsorbed) return
-    _optionsAgain = false
-    refreshOptions()
+    if (_optionsRefresh.running || !_optionsAbsorbed) return
+    if (_optionsAgain) { _optionsAgain = false; refreshOptions() }
+    else _background()
   }
 
   function _finishOptionsRefresh(data) {
@@ -626,10 +661,17 @@ Singleton {
     if (data.rows !== undefined) {
       if (root.armedChannel !== "" && (root.tabName === "Find" || !data.rows[0] || data.rows[0].name !== root.armedChannel))
         root.disarmChannel()
-      if (root.armedAdd !== "") root.disarmChannel()
+      const first = root.results.length === 0
       root.changeRows(() => { root.results = data.rows })
+      // The same question asked again keeps a confirmation only while its
+      // package is still there and the warning still reads the same.
+      if (root.armedAdd !== "") {
+        const armed = root.rowAt(root.cursor), scope = root.armedAdd.split(":")[0]
+        if (!armed || root.armedAdd !== scope + ":" + armed.name
+            || root._addWarningFor(armed, scope) !== root._armedAddText) root.disarmChannel()
+      }
       root._absorbOptions(data.options)
-      if (root.tabName !== "Find") root.cursor = 0
+      if (root.tabName !== "Find" && first) root.cursor = 0
       return
     }
     // A state object, from `state` or from any writer -- recognised by
@@ -664,7 +706,8 @@ Singleton {
     root.changeRows(() => { root.state = data })
     if (stateRead && messageUrgent && _errorFromRead) root.message = ""
     root._absorbOptions(data.optionsInfo)
-    root._optionsAutoRefresh()
+    if (data.indexStale === false) { root._indexAuto = false; root.indexNote = "" }
+    root._background()
     if (showMessage && data.message) root.message = String(data.message)
     if (isWrite) {
       root.refreshPending()
@@ -757,6 +800,10 @@ Singleton {
     // A write changes what an option row says (set, current), so a search
     // on Find or Options is asked again rather than left showing the past.
     if (asksOptions && searching) runSearch()
+    _readState()
+  }
+
+  function _readState() {
     if (_reader.running || !_readerAbsorbed) { _readerAgain = true; return }
     _readerAbsorbed = false
     _reader.launch([script, "state"])
@@ -1002,10 +1049,14 @@ Singleton {
     cursor = Math.max(0, rows().findIndex(r => r.id === id))
   }
 
+  function _addWarningFor(row, scope) {
+    return addWarning(row, scope === "user" ? "CTRL+RETURN" : scope === "other" ? "SHIFT+RETURN" : "RETURN")
+  }
+
   // A pick with a warning takes two presses: the first says why, the second
   // adds it, or opens the app, whose bare package nixarchy always refuses.
   function addPackage(row, scope) {
-    const key = scope + ":" + row.name, why = addWarning(row, scope === "user" ? "CTRL+RETURN" : scope === "other" ? "SHIFT+RETURN" : "RETURN")
+    const key = scope + ":" + row.name, why = _addWarningFor(row, scope)
     if (why === "" || armedAdd !== key) disarm()
     if (why === "") { write(["pkg", "add", "--scope", scope, row.name]); return }
     if (armedAdd !== key) {
@@ -1255,14 +1306,17 @@ Singleton {
     // While a search field has the keyboard, r is a letter.
     var r = (typing ? "\u2193 then " : "") + "r to "
     var ix = index
-    if (!ix) return "index stale \u2014 " + r + "rebuild"
-    if (ix.status === "missing") return "no search index \u2014 " + r + "build it"
+    if (reindexing) return (ix && ix.status === "missing" ? "building" : "rebuilding") + " the search index\u2026"
+    var note = indexNote ? " \u2014 " + indexNote : ""
+    if (!ix) return "index stale \u2014 " + r + "rebuild" + note
+    if (ix.status === "missing") return "no search index \u2014 " + r + "build it" + note
     var parts = [typeof ix.builtAt === "number"
                  ? "index built " + _ago(now / 1000 - ix.builtAt)
                  : "index stale"]
     // The key first: the footer elides from the end, and the key is what to do.
     parts.push(r + "rebuild")
-    if (ix.changed && ix.changed.length > 0) parts.push(_names(ix.changed) + " changed")
+    if (indexNote) parts.push(indexNote)
+    else if (ix.changed && ix.changed.length > 0) parts.push(_names(ix.changed) + " changed")
     return parts.join(" \u2014 ")
   }
   function _ago(s) {
@@ -1283,11 +1337,17 @@ Singleton {
 
   function reindex() {
     if (reindexing) { message = "already rebuilding the index"; return false }
+    message = "rebuilding the search index and reading your flake (may take several minutes)"
+    _launchIndex(false)
+    return true
+  }
+
+  function _launchIndex(quiet) {
     reindexing = true
     _reindexAnswered = false
-    message = "rebuilding the search index and reading your flake (may take several minutes)"
-    _reindexer.launch([script, "reindex"])
-    return true
+    _reindexQuiet = quiet
+    indexNote = ""
+    _reindexer.launch([script, "reindex"].concat(quiet ? ["--auto"] : []))
   }
 
   // The one command here that changes the machine, and only ever on an
@@ -1310,6 +1370,7 @@ Singleton {
       root.applyOutcome = "unknown"
       if (error) root._logLine(error)
       root._logLine("\u2014 the apply ended without a result; see above \u2014")
+      root.refresh()
     }
     stdout: SplitParser {
       onRead: function (line) {
@@ -1335,9 +1396,10 @@ Singleton {
           // the log is up, so the result was never seen (#26).
           root._logLine(done.ok ? "\u2014 applied \u2014"
                                 : "\u2014 failed: " + String(done.message || "") + " \u2014")
+          // The system and its flake just changed: a new index if it needs
+          // one, then the options, off to the side.
+          if (done.ok) { root._indexAuto = false; root._optionsWanted = true }
           root.refresh()
-          // The flake just changed: read its options again, off to the side.
-          if (done.ok) root.refreshOptions()
           return
         }
         root._logLine(trimmed)

@@ -147,7 +147,9 @@ Item {
       : "User scope unavailable: " + model.userScope.reason
     // With no index at all there are no results to be wrong about.
     const stale = model.indexStale && !(model.index && model.index.status === "missing")
-      ? "Warnings may be missing: the search index is old. " + (!typing ? "R" : model.tabName === "Find" ? "Down, then R" : "Esc, then R") + " rebuilds it." : ""
+      ? "Warnings may be missing: the search index is " + (model.reindexing ? "being rebuilt."
+        : "old. " + (!typing ? "R" : model.tabName === "Find" ? "Down, then R" : "Esc, then R") + " rebuilds it."
+          + (model.indexNote ? " It was not rebuilt by itself: " + model.indexNote + "." : "")) : ""
     return [stale, scope].filter(t => t).join("\n")
   }
 
@@ -513,7 +515,7 @@ Item {
               ? "RETURN to see what \u201c" + root.model.query + "\u201d offers"
               : "no flake inputs declared here yet")
           : root.model.searching && root.model.searchLoading ? "Searching…"
-          : root.model.searching && root.model.searchError ? root.model.searchError
+          : root.model.searching && root.model.searchError ? root.model.searchProblem
           : root.model.searching ? "nothing matches \u201c" + root.model.query + "\u201d"
           // Ahead of the indexTab branch deliberately: the Selection tab is
           // also an index tab, so the general answer would shadow this one
@@ -659,7 +661,7 @@ Item {
         const m = root.model
         if (!m || m.tabName !== "Find" || !m.searching || list.count === 0) return ""
         return m.searchLoading ? "Searching options and packages\u2026"
-             : m.searchError ? "Options and packages are missing: " + m.searchError : ""
+             : m.searchError ? "Options and packages are missing: " + m.searchProblem : ""
       }
       textFormat: Text.PlainText
       wrapMode: Text.Wrap
@@ -802,7 +804,7 @@ Item {
         textFormat: Text.PlainText
         font.family: root.fontFamily
         font.pixelSize: Style.font.title
-        color: Commons.Color.urgent
+        color: root.model && root.model.reindexing ? root.dim : Commons.Color.urgent
       }
 
       // Where the option list came from, so "your flake's" and "the system
@@ -834,7 +836,7 @@ Item {
         width: Math.min(implicitWidth, parent.width * 0.36)
         horizontalAlignment: Text.AlignRight
         wrapMode: Text.Wrap
-        text: root.model && (root.model.busy || root.model.reindexing) ? "working\u2026" : !root.typing ? "? keys   a apply   esc close"
+        text: root.model && root.model.busy ? "working\u2026" : !root.typing ? "? keys   a apply   esc close"
               : "\u2193 list   tab next   " + (root.model && root.model.naming ? "esc back" : root.model && root.model.query ? "esc clear" : "esc close")
         textFormat: Text.PlainText
         font.family: root.fontFamily

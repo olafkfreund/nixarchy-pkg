@@ -92,8 +92,11 @@ are outdated, or missing one such as `insecure`.
 The footer says when the index was built and what
 changed since, for example **index built 14 days ago — r to rebuild —
 nixpkgs and 4 more changed**, and it means it. Package search also says that
-warnings may be missing. `r` rebuilds the index; it takes
-about 45 seconds.
+warnings may be missing.
+
+The panel rebuilds a stale or missing index by itself when it opens, and after
+an apply. It takes a minute or more, and you can go on working. It does not
+start with less than 6 GiB of memory free; `r` rebuilds the index all the same.
 
 Absence of a flag is absence of evidence, not evidence of absence.
 

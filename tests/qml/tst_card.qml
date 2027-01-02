@@ -68,6 +68,8 @@ TestCase {
     property bool searching: query.trim().length > 0
     property bool searchLoading: false
     property string searchError: ""
+    property string searchProblem: searchError
+    property string indexNote: ""
     property bool messageUrgent: false
     property var homeIssue: null
     property string buildStatus: ""
@@ -151,7 +153,7 @@ TestCase {
     fakeModel.inspecting = false
     fakeModel.checkRunning = false
     fakeModel.query = ""; fakeModel.state = {}; fakeModel.inspected = null
-    fakeModel.naming = false; fakeModel.indexStale = false; fakeModel.index = null
+    fakeModel.naming = false; fakeModel.indexStale = false; fakeModel.index = null; fakeModel.indexNote = ""
     fakeModel.queueTab = false; card.typing = false; fakeModel.applying = false
     fakeModel.userScope = { available: false, reason: "Home Manager part is missing" }
     win.width = 800
@@ -482,6 +484,10 @@ TestCase {
     verify(Qt.colorEqual(base.color, Commons.Color.menu.selectedText))
     compare(base.opacity, 1)
     verify(footerText().indexOf("working\u2026") >= 0)
+    fakeModel.busy = false
+    fakeModel.reindexing = true
+    verify(Qt.colorEqual(base.color, Commons.Color.menu.selectedText), "a rebuild still shows as work")
+    verify(footerText().indexOf("working\u2026") < 0, "but the keys stay")
   }
 
   function test_busy_segment_follows_width() {
@@ -1107,6 +1113,13 @@ TestCase {
     verify(line.text.includes("Home Manager part is missing"))
     card.typing = true
     verify(line.text.includes("Esc, then R rebuilds it."), line.text)
+    fakeModel.indexNote = "no memory"
+    verify(line.text.includes("It was not rebuilt by itself: no memory."), line.text)
+    verify(Qt.colorEqual(byName(card, "indexAge").color, Commons.Color.urgent))
+    fakeModel.reindexing = true
+    verify(Qt.colorEqual(byName(card, "indexAge").color, card.dim), "work under way is not an alarm")
+    verify(line.text.includes("Warnings may be missing: the search index is being rebuilt."), line.text)
+    verify(!line.text.includes("rebuilds it"), line.text)
     fakeModel.index = { status: "missing" }
     verify(!line.text.includes("Warnings"))
     fakeModel.index = null; fakeModel.tabName = "Apps"
