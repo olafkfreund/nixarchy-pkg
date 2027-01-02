@@ -61,12 +61,12 @@ An absent flag is absent evidence, not a "no".
 ## "the search index is still stale"
 
 The rebuild ran and the index did not come out fresh. After `r` the message
-line says why, after an automatic rebuild the footer does, in one line, as `the
-search index is still stale: <reason> -- see <cache>/index-errors.log`.
+line says why, after an automatic rebuild the footer does, in one line, as
+`the search index is still stale: <reason> -- see <cache>/index-errors.log`.
 `reindex` also returns the last lines of the builder's output in `detail`, and
-`~/.cache/nixarchy/index-errors.log` holds
-more; the log may be from an earlier run. To see the builder's own output,
-run `nixarchy search` in a terminal.
+`~/.cache/nixarchy/index-errors.log` holds more; the log may be from an
+earlier run. To see the builder's own output, run `nixarchy search` in a
+terminal.
 
 ## "`a` seems to hang"
 
